@@ -1,0 +1,1443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ACE-Step Music in the Browser — v010</title>
+<style>
+:root {
+    --bg-base:#0d1117; --bg-panel:#161b22; --bg-input:#1c2128; --bg-hover:#21262d;
+    --border:#30363d; --border-focus:#58a6ff;
+    --text-primary:#e6edf3; --text-secondary:#8b949e; --text-muted:#6e7681;
+    --accent-blue:#58a6ff; --accent-green:#3fb950; --accent-red:#f85149; --accent-orange:#d29922;
+    --font-mono:'SF Mono','Fira Code','Cascadia Code','Consolas',monospace;
+    --font-ui:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+    --radius:6px; --radius-lg:10px;
+}
+* { box-sizing:border-box; margin:0; padding:0; }
+body { font-family:var(--font-ui); background:var(--bg-base); color:var(--text-primary); min-height:100vh; display:flex; flex-direction:column; align-items:center; padding:16px; gap:12px; }
+.my-header, .my-panel { width:100%; max-width:1000px; }
+.my-header { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:12px 0 8px; border-bottom:1px solid var(--border); }
+.my-header h1 { font-size:1.1rem; font-weight:600; font-family:var(--font-mono); letter-spacing:-0.02em; }
+.my-header span.my-ver { font-size:0.75rem; color:var(--text-secondary); font-family:var(--font-mono); margin-left:10px; }
+.my-pill { display:flex; align-items:center; gap:6px; font-size:0.75rem; font-family:var(--font-mono); padding:4px 10px; border-radius:20px; border:1px solid var(--border); background:var(--bg-panel); color:var(--text-secondary); }
+.my-dot { width:7px; height:7px; border-radius:50%; background:var(--text-muted); }
+.my-dot.online { background:var(--accent-green); box-shadow:0 0 6px var(--accent-green); }
+.my-dot.offline { background:var(--accent-red); }
+.my-dot.checking { background:var(--accent-orange); animation:my-pulse 1s infinite; }
+@keyframes my-pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+.my-panel { background:var(--bg-panel); border:1px solid var(--border); border-radius:var(--radius-lg); padding:14px; }
+.my-panel h2 { font-size:0.85rem; font-family:var(--font-mono); font-weight:600; margin-bottom:10px; }
+.my-row { display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end; margin-bottom:10px; }
+.my-field { display:flex; flex-direction:column; gap:4px; }
+.my-field-full { flex:1 1 100%; }
+label { font-size:0.72rem; font-family:var(--font-mono); color:var(--text-secondary); }
+input[type=text], input[type=number], select, textarea { background:var(--bg-input); color:var(--text-primary); border:1px solid var(--border); border-radius:var(--radius); padding:7px 9px; font-family:var(--font-mono); font-size:0.8rem; }
+input:focus, select:focus, textarea:focus { outline:none; border-color:var(--border-focus); }
+textarea { width:100%; resize:vertical; }
+input[type=number] { width:110px; }
+.my-btn { padding:7px 14px; border-radius:var(--radius); border:1px solid var(--border); font-family:var(--font-mono); font-size:0.78rem; cursor:pointer; background:transparent; color:var(--text-secondary); text-decoration:none; display:inline-block; }
+.my-btn:hover:not(:disabled) { border-color:var(--border-focus); color:var(--text-primary); }
+.my-btn:disabled { opacity:0.4; cursor:not-allowed; }
+.my-btn[hidden] { display:none; }
+.my-btn-primary { background:var(--accent-blue); color:#000; border-color:var(--accent-blue); font-weight:700; }
+.my-btn-primary:hover:not(:disabled) { color:#000; filter:brightness(1.1); }
+.my-btn-green { color:var(--accent-green); }
+.my-btn-danger { color:var(--accent-red); }
+.my-btn-sm { padding:4px 10px; font-size:0.72rem; }
+.my-bar-wrap { height:4px; background:var(--bg-hover); border-radius:2px; overflow:hidden; margin:6px 0; }
+.my-bar { height:100%; width:0%; background:var(--accent-blue); transition:width 0.15s; }
+.my-status { font-family:var(--font-mono); font-size:0.72rem; color:var(--text-secondary); min-height:1.1em; margin-top:4px; }
+.my-note { font-family:var(--font-mono); font-size:0.68rem; color:var(--text-muted); line-height:1.5; margin-top:4px; }
+.my-help summary { cursor:pointer; font-family:var(--font-mono); font-size:0.75rem; color:var(--accent-blue); margin-bottom:8px; }
+.my-help-body { font-size:0.8rem; line-height:1.55; color:var(--text-secondary); padding:6px 4px 10px; }
+.my-help-body h4 { color:var(--text-primary); margin:10px 0 4px; font-size:0.8rem; }
+.my-help-body ol, .my-help-body ul { padding-left:20px; }
+.my-help-body code, .my-ex { font-family:var(--font-mono); background:var(--bg-input); padding:1px 5px; border-radius:4px; font-size:0.75rem; }
+.my-ex { display:block; padding:6px 8px; margin:6px 0; white-space:pre-wrap; }
+.my-song { border:1px solid var(--border); border-radius:var(--radius); padding:10px; margin-top:10px; background:var(--bg-input); }
+.my-song-title { font-family:var(--font-mono); font-size:0.72rem; color:var(--text-secondary); margin-bottom:6px; word-break:break-word; }
+.my-song audio { width:100%; margin-bottom:6px; }
+.my-log { max-height:240px; overflow:auto; background:var(--bg-input); border:1px solid var(--border); border-radius:var(--radius); padding:8px; font-family:var(--font-mono); font-size:0.68rem; line-height:1.5; word-break:break-all; min-height:40px; }
+.my-bad { color:var(--accent-red); }
+.my-good { color:var(--accent-green); }
+.my-table { width:100%; border-collapse:collapse; font-family:var(--font-mono); font-size:0.7rem; }
+.my-table th, .my-table td { border-bottom:1px solid var(--border); padding:4px 6px; text-align:left; }
+.my-table th { color:var(--text-secondary); font-weight:600; }
+</style>
+<script type="importmap">
+{ "imports": {
+    "mediabunny": "https://cdn.jsdelivr.net/npm/mediabunny@1.66.8/dist/bundles/mediabunny.min.mjs",
+    "@mediabunny/aac-encoder": "https://cdn.jsdelivr.net/npm/@mediabunny/aac-encoder@1.66.8/dist/bundles/mediabunny-aac-encoder.min.mjs"
+} }
+</script>
+</head>
+<body>
+
+<div class="my-header">
+    <div><h1 style="display:inline">ACE-Step Music in the Browser</h1><span class="my-ver">v010</span></div>
+    <div class="my-pill"><div class="my-dot" id="myDot"></div><span id="myPillText">Starting...</span></div>
+</div>
+
+<div class="my-panel">
+    <details class="my-help"><summary>ℹ Help: first song, tips and requirements</summary>
+        <div class="my-help-body">
+            <h4>Make your first song</h4>
+            <ol>
+                <li>Click <b>Load model</b>. The first time it downloads about 10.9 GB, then your browser keeps it for next time.</li>
+                <li>Leave the style and lyrics as they are and click <b>Generate song</b>.</li>
+                <li>Play the song, or click <b>Download MP3</b>. Change the words and try again.</li>
+            </ol>
+            <h4>Style prompt</h4>
+            <ul>
+                <li>Describe the genre, instruments, mood and the singer's voice, for example <code>Intimate indie folk ballad, fingerpicked acoustic guitar, warm male vocals</code>.</li>
+                <li>BPM and Key are optional. Leave BPM empty and Key on Auto to let the model choose.</li>
+            </ul>
+            <h4>Your songs</h4>
+            <ul>
+                <li>Finished songs appear under <b>Your songs</b>. Turn on <b>Save songs in this browser</b> before you generate to keep each one as an MP3 with its style, lyrics and settings. <b>Use these settings</b> puts them back in the form, and the same seed makes the same song again. Songs saved earlier stay until you delete them.</li>
+                <li><b>Make a video</b> on a song turns it into an MP4 with a picture or video you choose. It is made in this browser and nothing is uploaded.</li>
+                <li><b>Takes in a row</b> makes up to 4 versions of the same song. The first uses your seed, the next ones count up from it. The pause lets the graphics card cool down. Stop ends the rest and keeps the finished ones.</li>
+                <li>The full-quality WAV is only there until you close the page, so download it first if you want it.</li>
+                <li>Clearing this site's browser data deletes the songs. Download the ones you want to keep.</li>
+            </ul>
+            <h4>Lyrics</h4>
+            <ul>
+                <li>This page does not write lyrics. Type them, or paste them from your own AI chat page.</li>
+                <li>Put a tag on its own line before each part: <code>[Verse]</code>, <code>[Chorus]</code>, <code>[Bridge]</code>. Use short lines.</li>
+                <li>Set <b>Vocal language</b> to match the language of the lyrics.</li>
+                <li>Leave the lyrics empty to try a song without words. Results can vary.</li>
+            </ul>
+            <h4>If you see ERR_CACHE_OPERATION_NOT_SUPPORTED</h4>
+            <ul>
+                <li>This is a known Chrome cache bug that can hit large downloads that resume in pieces. It may show up while the first song downloads extra weight files.</li>
+                <li>The page retries automatically (see Auto retries). You can also click <b>Generate song</b> again. Finished parts stay cached and the download continues.</li>
+                <li>Tick <b>Bypass Chrome's HTTP cache</b> next to the Generate button and try again. A quick test without it: open DevTools (F12), go to Network and tick <b>Disable cache</b>, keep DevTools open, reload and retry.</li>
+                <li>Still stuck? Clear the site data (DevTools, Application, Storage, Clear site data), leave Incognito, free disk space, and read the red lines in the download log.</li>
+            </ul>
+            <h4>If the GPU hangs (DXGI_ERROR_DEVICE_HUNG or "lost its device")</h4>
+            <ul>
+                <li>Windows stopped the GPU because one step ran too long, usually the last step. Use a shorter song, close other GPU tabs and update the graphics driver.</li>
+                <li>After a lost device the page unloads the model, reloads it from the cache and tries again.</li>
+                <li><b>Safe settings</b> ticks both checkboxes and sets a 30 second song.</li>
+            </ul>
+            <h4>Freeing browser space</h4>
+            <ul>
+                <li>Use the Browser storage panel at the bottom. Refresh the list, unload the model, then delete what you no longer need. Deleting only affects this page's address, and the model downloads again next time.</li>
+            </ul>
+            <h4>Windows GPU time limit (DXGI_ERROR_DEVICE_HUNG)</h4>
+            <ul>
+                <li>Windows resets the GPU when one job runs about 2 seconds without a break (called TDR). A long job or a slow GPU can hit it. After a hang the page makes the job shorter, waits for the GPU to recover, then retries.</li>
+                <li>Start with a short length, then raise it. Turn on <code>chrome://flags/#enable-unsafe-webgpu</code> (faster kernels). In Windows Settings, System, Display, Graphics, set Chrome to High performance so it uses the strong GPU.</li>
+                <li>Advanced, your own computer only: the registry values <code>TdrDelay</code> and <code>TdrDdiDelay</code> (HKLM\\SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers, DWORD, for example 30) allow longer GPU jobs after a restart. It needs administrator rights, and a real hang will then freeze the screen for longer.</li>
+                <li>If the GPU does not recover, close all Chrome windows and open the page again.</li>
+            </ul>
+            <h4>GPU memory modes (new in v005)</h4>
+            <ul>
+                <li><b>Low memory</b> (default) releases each model part after its stage, so about one part is on the GPU at a time. <b>Middle</b> does the same but keeps the largest part, the transformer (about 8.3 GB), on the GPU. <b>Normal</b> keeps every part on the GPU (about 11 GB). All modes run on the GPU.</li>
+                <li>Compare with the official demo at <code>huggingface.co/spaces/webgpu-kernels/diffusers.js</code>. If it fails there too, the cause is the browser or the GPU.</li>
+            </ul>
+            <h4>v008: GPU safety and diagnostics</h4>
+            <ul>
+                <li>Load model downloads the weights before it finishes. Normal also uploads them to the GPU, while Low memory and Middle upload each part when it is first used. The GPU programs are compiled during the <b>first generation</b>, so that run is slower. The warm-up option makes that first run a tiny one.</li>
+                <li><b>Find safe song length</b> runs 2-step test jobs from tiny upward and stops before a step could reach the Windows 2 second limit. If even the smallest test fails, job size is not the cause.</li>
+                <li>On device loss the log shows a <b>ROOT CAUSE</b> line. Errors about mapAsync or "context lost its device" after it are consequences.</li>
+                <li>The three hide options remove experimental GPU features before the library asks for them, so it uses generic programs. They are slower and are mainly a test for GPUs that hang with the browser flag on.</li>
+                <li>Memory modes: Low memory and Middle prepare the model files in browser storage first (device_map "cpu"), then upload each part when it is needed. Normal uploads the whole model to the GPU while loading. No mode makes a single step lighter, so they cannot fix a time-out.</li>
+            </ul>
+            <h4>Speed, memory and browsers</h4>
+            <ul>
+                <li>Use Chrome or Edge with WebGPU. Open the page from https or localhost, not from a file on disk.</li>
+                <li>For faster generation, open <code>chrome://flags/#enable-unsafe-webgpu</code>, enable it and relaunch the browser.</li>
+                <li>A short song (30 seconds) is much faster than a long one. Start short.</li>
+                <li>If the GPU runs out of memory, choose the Low memory mode before loading. It is slower but uses much less GPU memory.</li>
+                <li>Close other tabs that use the GPU (for example a chat with a local AI model) before loading this model.</li>
+                <li>On a school network, allow <code>huggingface.co</code> and <code>cdn.jsdelivr.net</code>. The library loads its GPU kernels from the Hugging Face Hub as well as the weights.</li>
+                <li><b>Check my computer</b> tests WebGPU support without downloading the model. <b>Cancel download</b> stops a download, and finished parts stay cached.</li>
+            </ul>
+        </div>
+    </details>
+
+    <h2>1 · Load the music model</h2>
+    <div class="my-row">
+        <div class="my-field my-field-full">
+            <label>Model (Diffusers.js, ACE-Step 1.5 XL Turbo, about 10.9 GB, MIT license)</label>
+            <div class="my-note" id="myModelName" style="margin:0;color:var(--text-primary);font-size:0.78rem;"></div>
+        </div>
+        <div class="my-field"><label for="myMode">GPU memory mode (set before loading)</label><select id="myMode" onchange="mySave()"><option value="offload">Low memory: release each part after its stage (slower, uses least GPU memory)</option><option value="keep">Middle: keep the largest part on the GPU, release the others</option><option value="gpu">Normal: load every part onto the GPU and keep it there (fastest repeat songs, about 11 GB)</option></select></div>
+        <button class="my-btn" onclick="myCheckComputer()">Check my computer</button>
+        <button class="my-btn my-btn-primary" id="myLoadBtn" onclick="myLoadModel()">⚙ Load model</button>
+        <button class="my-btn" id="myUnloadBtn" onclick="myUnloadModel()" disabled>Unload model</button>
+        <button class="my-btn my-btn-danger" id="myCancelBtn" onclick="myCancelLoad()" disabled>Cancel download</button>
+    </div>
+    <div class="my-bar-wrap"><div class="my-bar" id="myLoadBar"></div></div>
+    <div class="my-status" id="myLoadStatus">Not loaded.</div>
+    <div class="my-note">Your lyrics and songs stay on this computer. Nothing is sent to a server.</div>
+    <div class="my-note" id="myGpuInfo"></div>
+</div>
+
+<div class="my-panel">
+    <h2>GPU safety and diagnostics (v010)</h2>
+    <div class="my-row">
+        <button class="my-btn my-btn-sm" onclick="myGpuReport()">GPU report</button>
+        <button class="my-btn my-btn-sm" onclick="myGpuSpeedTest()">GPU speed test</button>
+        <button class="my-btn my-btn-sm" id="myFindBtn" onclick="myFindSafe()" disabled>Find safe song length (test jobs)</button>
+        <button class="my-btn my-btn-sm" onclick="myApplyKnownSafe()">Use saved safe song length</button>
+    </div>
+    <label style="display:flex;gap:6px;align-items:center;margin-bottom:6px;font-size:0.72rem;"><input type="checkbox" id="myWarm" onchange="mySave()"> After loading, run a tiny warm-up job (compiles the GPU programs and tests every stage with minimal GPU work)</label>
+    <label style="display:flex;gap:6px;align-items:center;margin-bottom:6px;font-size:0.72rem;"><input type="checkbox" id="myHideMatrix" onchange="mySave()"> Hide the experimental GPU "subgroup matrix" feature from the library (reload the model after changing)</label>
+    <label style="display:flex;gap:6px;align-items:center;margin-bottom:6px;font-size:0.72rem;"><input type="checkbox" id="myHideSubgroups" onchange="mySave()"> Hide the "subgroups" GPU features from the library (reload the model after changing)</label>
+    <label style="display:flex;gap:6px;align-items:center;margin-bottom:6px;font-size:0.72rem;"><input type="checkbox" id="myHideF16" onchange="mySave()"> Hide "shader-f16" (half precision) from the library (reload the model after changing)</label>
+    <div class="my-status" id="myDiagStatus"></div>
+    <div class="my-note" id="myCrumbNote"></div>
+    <div class="my-note">If the GPU is lost the page unloads the model, checks that the GPU answers, then rebuilds the model as a new pipeline. After the first hang it changes one thing at a time (first the hide options if the GPU offers those features, then the song length) and logs what it changed.</div>
+</div>
+
+<div class="my-panel">
+    <h2>2 · Describe the song</h2>
+    <div class="my-field my-field-full" style="margin-bottom:10px;">
+        <label for="myPrompt">Style prompt</label>
+        <textarea id="myPrompt" rows="3" oninput="mySave()"></textarea>
+    </div>
+    <div class="my-field my-field-full" style="margin-bottom:10px;">
+        <label for="myLyrics">Lyrics (use [Verse] and [Chorus] tags)</label>
+        <textarea id="myLyrics" rows="8" oninput="mySave()"></textarea>
+    </div>
+    <div class="my-row">
+        <div class="my-field"><label for="myDuration">Length (seconds)</label><input type="number" id="myDuration" min="5" max="240" oninput="mySave()"></div>
+        <div class="my-field"><label for="myBpm">BPM (optional)</label><input type="number" id="myBpm" min="40" max="220" oninput="mySave()"></div>
+        <div class="my-field"><label for="myTimeSig">Time signature</label><select id="myTimeSig" onchange="mySave()"><option value="">Auto</option><option value="4">4/4</option><option value="3">3/4</option><option value="2">2/4</option><option value="6">6/8</option></select></div>
+        <div class="my-field"><label for="myKey">Key</label><select id="myKey" onchange="mySave()"></select></div>
+        <div class="my-field"><label for="myLang">Vocal language</label>
+            <select id="myLang" onchange="mySave()">
+                <option value="en">English</option><option value="zh">Chinese</option><option value="ja">Japanese</option>
+                <option value="ko">Korean</option><option value="fr">French</option><option value="de">German</option><option value="es">Spanish</option>
+            </select></div>
+        <div class="my-field"><label for="mySeed">Seed</label><input type="number" id="mySeed" min="0" oninput="mySave()"></div>
+        <div class="my-field"><label for="myRetries">Auto retries</label><input type="number" id="myRetries" min="0" max="5" oninput="mySave()"></div>
+        <div class="my-field"><label for="myTakes">Takes in a row</label><input type="number" id="myTakes" min="1" max="4" oninput="mySave()"></div>
+        <div class="my-field"><label for="myPause">Pause between takes (s)</label><input type="number" id="myPause" min="0" max="600" oninput="mySave()"></div>
+        <button class="my-btn my-btn-sm" onclick="myRandomSeed()">Random seed</button>
+    </div>
+    <div class="my-row">
+        <button class="my-btn my-btn-primary" id="myGenBtn" onclick="myGenerate()" disabled>♪ Generate song</button>
+        <button class="my-btn my-btn-danger" id="myStopBtn" onclick="myStop()" disabled>■ Stop</button>
+        <button class="my-btn my-btn-sm" onclick="mySafeSettings()">Safe settings</button>
+    </div>
+    <label style="display:flex;gap:6px;align-items:center;margin-bottom:6px;font-size:0.72rem;"><input type="checkbox" id="myNoHttpCache" onchange="mySave()"> Bypass Chrome's HTTP cache for downloads (try this if you see ERR_CACHE_OPERATION_NOT_SUPPORTED)</label>
+    <div class="my-note" id="myTimeEstimate"></div>
+    <div class="my-status" id="myGenStatus">Load the model first.</div>
+    <div class="my-status" id="myTakeStatus"></div>
+</div>
+
+<div class="my-panel">
+    <h2>3 · Downloads and log</h2>
+    <div class="my-status" id="myDlStatus">No downloads yet.</div>
+    <div class="my-status" id="myStorage"></div>
+    <div class="my-status" id="myGpuMem"></div>
+    <table class="my-table" style="margin-top:8px;"><thead><tr><th>Component</th><th>Phase</th><th>Size</th><th>Done</th><th>Source</th></tr></thead><tbody id="myPartsBody"></tbody></table>
+    <div class="my-row" style="margin:10px 0 6px;"><button class="my-btn my-btn-sm" onclick="myCopyLog()">Copy log</button><button class="my-btn my-btn-sm" onclick="myClearLog()">Clear log</button></div>
+    <div class="my-log" id="myLogBox"></div>
+    <div class="my-note">Each file the page asks for is listed here. Status 200 or 206 is good. Red is a failure. If the log stays empty while files download, the library is fetching from a worker, so use DevTools, Network instead.</div>
+</div>
+
+<div class="my-panel">
+    <h2>4 · Your songs</h2>
+    <label style="display:flex;gap:6px;align-items:center;margin-bottom:6px;font-size:0.72rem;"><input type="checkbox" id="myTrim" onchange="mySave()"> Trim the silence at the start of a song</label>
+    <label style="display:flex;gap:6px;align-items:center;margin-bottom:6px;font-size:0.72rem;"><input type="checkbox" id="myKeepSongs" onchange="mySave()"> Save songs in this browser (off: download a song before you close the page)</label>
+    <div id="mySongs"><div class="my-note">No songs yet.</div></div>
+</div>
+
+<div class="my-panel">
+    <h2>5 · Browser storage for this page</h2>
+    <div class="my-row">
+        <button class="my-btn my-btn-sm" onclick="myRefreshStorage()">Refresh list</button>
+        <button class="my-btn my-btn-sm" onclick="myPersist()">Keep my storage (ask browser)</button>
+    </div>
+    <table class="my-table"><thead><tr><th>Type</th><th>Name</th><th>Details</th><th></th></tr></thead><tbody id="myStoreBody"></tbody></table>
+    <div class="my-note">Unload the model before deleting. Other websites and other localhost ports have their own storage and are not listed here.</div>
+</div>
+
+<script type="module">
+    const MY_LIB_URL = 'https://cdn.jsdelivr.net/npm/@huggingface/diffusers@0.0.1-preview.2';
+    const MY_SONG_DB = 'my-saved-songs';
+    const MY_MP3_URL = 'https://cdn.jsdelivr.net/npm/@breezystack/lamejs@1.2.7/dist/lamejs.js';
+    const MY_MODEL_ID = 'ACE-Music/acestep-v15-xl-turbo-diffusers';
+    const MY_KEY = 'myMusicV001';
+    const MY_NEED_BYTES = 11.5e9;
+    const MY_FIELDS = ['myPrompt', 'myLyrics', 'myDuration', 'myBpm', 'myKey', 'myLang', 'mySeed', 'myRetries', 'myTimeSig'];
+    const MY_DEFAULTS = {
+        myPrompt: 'Upbeat synth-pop, punchy drums, bright female vocals, catchy hook',
+        myLyrics: '[Verse]\nCity lights are humming low\nEvery window starts to glow\n\n[Chorus]\nWe run until the morning comes',
+        myDuration: '30', myBpm: '118', myKey: 'A minor', myLang: 'en', mySeed: '42', myRetries: '2', myTimeSig: ''
+    };
+
+    let myLib = null;
+    let myPipe = null;
+    let myBusy = false;
+    let myAbort = null;
+    let myLoadAbort = null;
+    let myLoadParts = {};
+    let myT0 = 0;
+    let myEpoch = 0;
+    let myPipeValid = false;
+    let myLostInfo = null;
+    let myLast = { stage: '', step: 0, t: 0 };
+    let myMem = { live: 0, peak: 0, where: '' };
+    let myBeat = null;
+    let myWatch = false;
+    let myRunSteps = [];
+    let mySecPerCost = 0;
+    const MY_STEPS = 8;
+    let myRunBefore = -1, myRunSeconds = 0, myLastStepAt = 0, myRunErrors = 0, myRunIsSong = false;
+    let mySeedNow = 0;
+    let mySongRun = false;
+    let mySongForm = null;
+    let myProbePer = 0;
+    let myHangCount = 0;
+    let myAdapterFeatures = [];
+    let myAdapterLabel = '';
+
+    const myEl = (myId) => document.getElementById(myId);
+    const myEsc = (myText) => String(myText).replace(/[&<>"]/g, (myC) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[myC]));
+    const myLog = (myText, myClass) => {
+        const myBox = myEl('myLogBox');
+        myBox.insertAdjacentHTML('beforeend', '<div class="' + (myClass || '') + '">' + new Date().toLocaleTimeString() + (myT0 && myGenerating ? ' [+' + ((performance.now() - myT0) / 1000).toFixed(1) + 's]' : '') + ' ' + myEsc(myText) + '</div>');
+        while (myBox.children.length > 300) myBox.removeChild(myBox.firstChild);
+        myBox.scrollTop = myBox.scrollHeight;
+    };
+    const myShortUrl = (myUrl) => {
+        try { const myU = new URL(myUrl, location.href); return myU.host + '/.../' + myU.pathname.split('/').slice(-2).join('/'); } catch (myErr) { return String(myUrl).slice(0, 90); }
+    };
+    const myOrigFetch = window.fetch.bind(window);
+    window.fetch = async (myInput, myInit) => {
+        const myUrl = (typeof myInput === 'string') ? myInput : (myInput.url || String(myInput));
+        const myHeaders = new Headers((myInit && myInit.headers) || (myInput && myInput.headers) || {});
+        const myRange = myHeaders.get('range') ? ' [' + myHeaders.get('range') + ']' : '';
+        const myBypass = /huggingface\.co|hf\.co/.test(myUrl) && myEl('myNoHttpCache').checked;
+        const myNewInit = myBypass ? Object.assign({}, myInit, { cache: 'no-store' }) : myInit;
+        try {
+            const myRes = await myOrigFetch(myInput, myNewInit);
+            const myLen = myRes.headers.get('content-length');
+            myLog(myRes.status + ' ' + myShortUrl(myUrl) + myRange + (myLen ? ' ' + (myLen / 1e6).toFixed(1) + ' MB' : '') + (myBypass ? ' (no-store)' : ''), myRes.ok ? 'my-good' : 'my-bad');
+            return myRes;
+        } catch (myErr) {
+            myLog('FAILED ' + myShortUrl(myUrl) + myRange + ' : ' + myErr.message, 'my-bad');
+            throw myErr;
+        }
+    };
+    window.addEventListener('unhandledrejection', (myE) => { const myM = String((myE.reason && myE.reason.message) || myE.reason); myLog((/mapAsync|Device was lost|lost its device/i.test(myM) ? 'Secondary error after device loss (not the cause): ' : 'Unhandled error: ') + myM, 'my-bad'); });
+    window.addEventListener('error', (myE) => myLog('Page error: ' + myE.message, 'my-bad'));
+
+    let myParts = {};
+    let myGenerating = false;
+    let myLastLost = '';
+    const myUpdateParts = (myInfo) => {
+        const myName = myInfo.component || 'model';
+        const myPart = myParts[myName] || (myParts[myName] = {});
+        if (myInfo.phase !== myPart.phase) myLog(myName + ': ' + myInfo.phase + (myGenerating ? ' (during generation)' : '') + (myInfo.gpuLiveBytes !== undefined ? ' | GPU ' + (myInfo.gpuLiveBytes / 1e9).toFixed(2) + ' GB live, peak ' + ((myInfo.gpuPeakBytes || 0) / 1e9).toFixed(2) + ' GB' : ''));
+        if (myInfo.gpuLiveBytes !== undefined) myMem = { live: myInfo.gpuLiveBytes, peak: myInfo.gpuPeakBytes || 0, where: myName + ' ' + myInfo.phase };
+        if (myGenerating && myInfo.phase === 'loaded') { myLast.t = performance.now(); myWatch = true; }
+        else if (myInfo.phase === 'open' || myInfo.phase === 'download') myWatch = false;
+        Object.assign(myPart, { phase: myInfo.phase, loaded: myInfo.loaded, total: myInfo.total, fromCache: myInfo.fromCache });
+        if (myInfo.gpuLiveBytes !== undefined) myEl('myGpuMem').textContent = 'GPU memory in use: ' + (myInfo.gpuLiveBytes / 1e9).toFixed(2) + ' GB' + (myInfo.gpuPeakBytes !== undefined ? ', peak ' + (myInfo.gpuPeakBytes / 1e9).toFixed(2) + ' GB' : '');
+        if (myPart.total && myPart.loaded >= myPart.total && !myPart.done) { myPart.done = true; myLog('Finished ' + myName + ' (' + (myPart.total / 1e6).toFixed(0) + ' MB)', 'my-good'); }
+        let myRows = '';
+        Object.keys(myParts).forEach((myK) => {
+            const myP = myParts[myK];
+            const myMb = (myP.loaded !== undefined ? (myP.loaded / 1e6).toFixed(0) : '?') + ' / ' + (myP.total ? (myP.total / 1e6).toFixed(0) : '?') + ' MB';
+            myRows += '<tr><td>' + myEsc(myK) + '</td><td>' + myEsc(myP.phase || '') + '</td><td>' + myMb + '</td><td>' + (myP.total ? (100 * myP.loaded / myP.total).toFixed(0) + '%' : '') + '</td><td>' + (myP.fromCache ? 'cache' : 'network') + '</td></tr>';
+        });
+        myEl('myPartsBody').innerHTML = myRows;
+        myEl('myDlStatus').textContent = 'Latest: ' + myName + ' ' + (myPart.phase || '') + ' ' + (myPart.loaded !== undefined ? (myPart.loaded / 1e6).toFixed(0) + ' MB' : '');
+    };
+    const myShowStorage = async () => {
+        if (!navigator.storage || !navigator.storage.estimate) return;
+        const myE = await navigator.storage.estimate();
+        myEl('myStorage').textContent = 'Browser storage: ' + (myE.usage / 1e9).toFixed(1) + ' GB used, ' + ((myE.quota - myE.usage) / 1e9).toFixed(1) + ' GB free. A first download needs about 11 GB free.' + (myE.usageDetails ? ' Cache storage ' + ((myE.usageDetails.caches || 0) / 1e9).toFixed(1) + ' GB, IndexedDB ' + ((myE.usageDetails.indexedDB || 0) / 1e9).toFixed(1) + ' GB.' : '');
+    };
+    window.myCopyLog = () => { navigator.clipboard.writeText(myEl('myLogBox').innerText); };
+    window.myClearLog = () => { myEl('myLogBox').innerHTML = ''; };
+    const MY_UNIT = 'song length';
+    const MY_TIERS = [5, 8, 12, 16, 24, 32, 48, 60].map((myS) => ({ seconds: myS }));
+    const myReadSettings = () => ({ seconds: Number(myEl('myDuration').value) || 30 });
+    const myApplySettings = (myS) => { myEl('myDuration').value = myS.seconds; window.mySave(); };
+    const myDescribe = (myS) => myS.seconds + ' s song';
+    const myCostOf = (myS) => 2 * 4e9 * Math.ceil(myS.seconds * 25 / 2);
+    const myTestOptions = (myS, myFull) => {
+        const myO = { prompt: myEl('myPrompt').value, lyrics: '[Verse]\nla la la', audio_duration: myS.seconds, vocal_language: myEl('myLang').value, num_inference_steps: 2, generator: new myLib.Generator().manual_seed(Number(myEl('mySeed').value) || 0), signal: myAbort.signal, progress_callback: myProgress };
+        if (!myFull) myO.output_type = 'latent';
+        return myO;
+    };
+    const MY_KIND = 'music';
+    const MY_CRUMB = 'myCrumbV009' + MY_KIND;
+    const MY_SAFE = 'mySafeV009' + MY_KIND;
+    const MY_MATRIX = 'chromium-experimental-subgroup-matrix';
+    const myRawRequest = window.GPUAdapter ? GPUAdapter.prototype.requestDevice : null;
+    const myNap = (myMs) => new Promise((myR) => setTimeout(myR, myMs));
+    const myWithTimeout = async (myPromise, myMs, myLabel) => {
+        let myTimer;
+        const myTimeout = new Promise((myOk, myNo) => { myTimer = setTimeout(() => myNo(new Error(myLabel + ' timed out after ' + myMs + ' ms')), myMs); });
+        try { return await Promise.race([myPromise, myTimeout]); } finally { clearTimeout(myTimer); }
+    };
+    const myBlocked = () => {
+        const myList = [];
+        if (myEl('myHideMatrix').checked) myList.push(MY_MATRIX);
+        if (myEl('myHideSubgroups').checked) myList.push('subgroups', 'subgroup-size-control');
+        if (myEl('myHideF16').checked) myList.push('shader-f16');
+        return myList;
+    };
+    const myMemText = () => (myMem.live / 1e9).toFixed(2) + ' GB live, ' + (myMem.peak / 1e9).toFixed(2) + ' GB peak' + (myMem.where ? ' (at ' + myMem.where + ')' : '');
+    const myCrumb = (myState, myExtra) => {
+        try { localStorage.setItem(MY_CRUMB, JSON.stringify({ state: myState, extra: myExtra || '', stage: myLast.stage, step: myLast.step, at: new Date().toISOString(), settings: myReadSettings(), hidden: myBlocked(), mode: myEl('myMode').value, mem: myMemText() })); } catch (myErr) {}
+    };
+    const myShowCrumb = () => {
+        try {
+            const myC = JSON.parse(localStorage.getItem(MY_CRUMB) || 'null');
+            if (!myC) return;
+            if (myC.state === 'running' || myC.state === 'lost') {
+                const myText = 'The last session on this browser did not end cleanly (' + myC.state + ' at ' + myC.at + ', stage "' + myC.stage + '"' + (myC.step ? ' step ' + myC.step : '') + ', settings ' + JSON.stringify(myC.settings) + ', hidden GPU features: ' + ((myC.hidden || []).join(', ') || 'none') + ', GPU memory ' + myC.mem + '). If the whole browser or the GPU process crashed, that is where it happened.';
+                myEl('myCrumbNote').textContent = myText;
+                myLog(myText, 'my-bad');
+            }
+            localStorage.setItem(MY_CRUMB, JSON.stringify(Object.assign(myC, { state: 'reported' })));
+        } catch (myErr) {}
+    };
+
+    const myOnLost = (myInfo, myWhich) => {
+        if (myInfo.reason === 'destroyed') return;
+        const myNow = performance.now();
+        const myMsg = String(myInfo.message);
+        myLog('GPU device lost: ' + myInfo.reason + ' ' + myMsg.slice(0, 200), 'my-bad');
+        if (myWhich !== myEpoch) { myLog('(That device belonged to the older pipeline #' + myWhich + ', so it does not touch the current pipeline #' + myEpoch + '.)'); return; }
+        const mySince = myLast.t ? (myNow - myLast.t) / 1000 : null;
+        myLostInfo = { reason: myInfo.reason, message: myMsg, stage: myLast.stage, step: myLast.step, since: mySince };
+        myLastLost = myInfo.reason + ' ' + myMsg;
+        myPipeValid = false;
+        const myHungText = /HUNG/i.test(myMsg) ? 'DXGI_ERROR_DEVICE_HUNG: Windows reset the GPU because it did not answer in time (the default limit is about 2 s for one piece of GPU work)' : myInfo.reason;
+        myLog('ROOT CAUSE: the GPU device was lost (' + myHungText + '). Last progress: stage "' + myLast.stage + '"' + (myLast.step ? ' step ' + myLast.step : '') + (mySince !== null ? ', ' + mySince.toFixed(1) + ' s before the loss' : '') + '. GPU memory then: ' + myMemText() + '. Errors about mapAsync or "context lost its device" that follow are consequences, not the cause.', 'my-bad');
+        myCrumb('lost', myInfo.reason);
+        mySetPill('offline', 'GPU lost');
+    };
+    const myDescribeError = async (myErr) => {
+        const myMsg = String(myErr && myErr.message) + (myErr && myErr.cause ? ' ' + (myErr.cause.message || myErr.cause) : '');
+        const mySecondary = /mapAsync|Device was lost|lost its device|device is lost/i.test(myMsg);
+        if (mySecondary && !myLostInfo) await myNap(1000);
+        const myLost = mySecondary || !!myLostInfo || /DXGI|device lost/i.test(myMsg);
+        const myHung = /hung/i.test(myMsg + ' ' + (myLostInfo ? myLostInfo.message : ''));
+        if (mySecondary) myLog('This error is a secondary effect of device loss. ' + (myLostInfo ? 'The root cause is the ROOT CAUSE line above.' : 'No device-lost event arrived, so the root cause is unknown.'), myLostInfo ? '' : 'my-bad');
+        else if (/out of memory|OOM|exceeds maxBufferSize|allocat/i.test(myMsg)) myLog('This looks like a GPU memory failure (allocation), not a time-out. Check the GPU memory lines above and use the Low memory mode.', 'my-bad');
+        myLostInfo = null;
+        return { lost: myLost, hung: myHung };
+    };
+
+    const myBeginRun = () => { myGenerating = true; myLostInfo = null; myLastLost = ''; myT0 = performance.now(); myLast = { stage: '', step: 0, t: myT0 }; myRunSteps = []; myWatch = false; myRunBefore = -1; myRunSeconds = myReadSettings().seconds; myLastStepAt = 0; myRunErrors = 0; myRunIsSong = false; };
+    const myStopBeat = () => { if (myBeat) clearInterval(myBeat); myBeat = null; };
+    const myStartBeat = () => {
+        myStopBeat();
+        let myShown = 0;
+        myBeat = setInterval(() => {
+            if (!myWatch || !myLast.t) { myShown = 0; return; }
+            const mySec = (performance.now() - myLast.t) / 1000;
+            if (mySec < 1) { myShown = 0; return; }
+            const myWhole = Math.floor(mySec);
+            if (myWhole > myShown && (myWhole <= 12 || myWhole % 10 === 0)) {
+                myShown = myWhole;
+                myLog('Waiting for the GPU: ' + myWhole + ' s since ' + (myLast.step ? 'step ' + myLast.step : 'the weights were loaded for stage "' + myLast.stage + '"') + ' with no progress event' + (myWhole >= 2 ? ' (Windows stops one GPU job after about 2 s)' : ''), myWhole >= 2 ? 'my-bad' : '');
+            }
+        }, 250);
+    };
+    const myLeftText = (myStep, myTotal, myGap) => {
+        if (!myRunIsSong) return '';
+        const myE = myEstimateSong();
+        const myStepS = myStep > 1 ? myGap : (myEstimateStep() || myGap);
+        const myLeft = (myTotal - myStep) * myStepS + (myE ? myE.after : 0);
+        return myLeft < 1 ? '' : '. About ' + myTimeText(myLeft) + ' left' + (myE ? '' : ', plus turning it into sound');
+    };
+    const myProgress = (myStage, myStep, myTotal) => {
+        const myNow = performance.now();
+        const myGap = myLast.t ? (myNow - myLast.t) / 1000 : 0;
+        if (myStage !== myLast.stage) {
+            myLog('Stage: ' + myStage + (myLast.stage ? ' (stage "' + myLast.stage + '" took ' + myGap.toFixed(1) + ' s)' : ''));
+            myCrumb('running');
+        }
+        if (myStage === 'denoise' && myStep !== undefined) {
+            myRunSteps.push(myGap);
+            if (myStep === 1) myRunBefore = Math.max(0, (myNow - myT0) / 1000 - myGap);
+            myLastStepAt = myNow;
+            myLog('Step ' + myStep + ' of ' + myTotal + ': ' + myGap.toFixed(2) + ' s' + (myStep === 1 ? ' (includes first-run set-up such as program compiling)' : ''), myGap > 1.5 ? 'my-bad' : '');
+            myEl('myGenStatus').textContent = 'Composing: step ' + myStep + ' of ' + myTotal + ' (' + myGap.toFixed(1) + ' s for the last step)' + myLeftText(myStep, myTotal, myGap);
+        } else {
+            myEl('myGenStatus').textContent = 'Stage: ' + myStage;
+        }
+        myLast = { stage: myStage, step: myStep || 0, t: myNow };
+        myCrumb('running');
+    };
+    // Time estimates learned from finished songs on this GPU, kept in this browser only.
+    const MY_TIMES = 'mySongTimesV009';
+    const myTimeKey = () => [myAdapterLabel, MY_LIB_URL.split('@').pop(), myBlocked().join('+')].join('|');
+    const myAllTimes = () => { try { const myList = JSON.parse(localStorage.getItem(MY_TIMES)); return Array.isArray(myList) ? myList : []; } catch (myErr) { return []; } };
+    const myTimes = () => { const myKey = myTimeKey(); return myAllTimes().filter((myT) => myT.key === myKey && myT.seconds > 0 && myT.step > 0); };
+    const myMedian = (myList) => { const myS = myList.slice().sort((myA, myB) => myA - myB); const myM = Math.floor(myS.length / 2); return myS.length % 2 ? myS[myM] : (myS[myM - 1] + myS[myM]) / 2; };
+    // One value per song length (median of its last 3 songs), shortest first.
+    const myPoints = (myList, myField) => {
+        const myBy = {};
+        myList.forEach((myT) => { (myBy[myT.seconds] = myBy[myT.seconds] || []).push(myT[myField]); });
+        return Object.keys(myBy).map((myS) => ({ x: Number(myS), y: Math.max(0.001, myMedian(myBy[myS].slice(-3))) })).sort((myA, myB) => myA.x - myB.x);
+    };
+    // Straight line on log scales between the nearest measured lengths. With one length, assume time grows in step with length.
+    const myAtLength = (myPts, myX) => {
+        if (!myPts.length) return 0;
+        const mySame = myPts.find((myP) => myP.x === myX);
+        if (mySame) return mySame.y;
+        if (myPts.length === 1) return myPts[0].y * myX / myPts[0].x;
+        let myI = myPts.findIndex((myP) => myP.x > myX);
+        if (myI < 1) myI = myI === 0 ? 1 : myPts.length - 1;
+        const myA = myPts[myI - 1], myB = myPts[myI];
+        const mySlope = Math.min(2, Math.max(0, Math.log(myB.y / myA.y) / Math.log(myB.x / myA.x)));
+        return myA.y * Math.pow(myX / myA.x, mySlope);
+    };
+    const myTimeText = (mySec) => { const myR = Math.max(1, Math.round(mySec)); return myR < 60 ? myR + ' s' : Math.floor(myR / 60) + ' min ' + (myR % 60) + ' s'; };
+    const myEstimateSong = () => {
+        const myAll = myTimes(), myMode = myEl('myMode').value, mySec = myReadSettings().seconds;
+        const mySameMode = myAll.filter((myT) => myT.mode === myMode);
+        if (!mySameMode.length) return null;
+        const myStepS = myAtLength(myPoints(myAll, 'step'), mySec);
+        const myAfter = myAtLength(myPoints(mySameMode, 'after'), mySec);
+        const myBefore = myMedian(mySameMode.slice(-3).map((myT) => myT.before));
+        return { total: myBefore + myStepS * MY_STEPS + myAfter, after: myAfter, songs: mySameMode.length, exact: mySameMode.some((myT) => myT.seconds === mySec) };
+    };
+    const myShowEstimate = () => {
+        const myE = myEstimateSong(), myStepS = myEstimateStep();
+        let myText = 'Time estimate: make one song and the page will learn how fast this GPU is.';
+        if (myE) myText = 'Time estimate: about ' + myTimeText(myE.total) + ' (from ' + myE.songs + (myE.songs === 1 ? ' song' : ' songs') + ' on this GPU in this memory mode' + (myE.exact ? '' : ', none at this length yet') + ').';
+        else if (myStepS) myText = 'Time estimate: the ' + MY_STEPS + ' steps should take very roughly ' + myTimeText(myStepS * MY_STEPS) + ', plus loading and the final sound. It improves after your first song in this memory mode.';
+        myEl('myTimeEstimate').textContent = myText;
+    };
+    const mySaveTimes = () => {
+        if (myRunSteps.length < 2 || myRunBefore < 0) return;
+        const myRest = myRunSteps.slice(1);
+        const myEntry = { key: myTimeKey(), mode: myEl('myMode').value, seconds: myRunSeconds, step: myRest.reduce((myA, myB) => myA + myB, 0) / myRest.length, before: myRunBefore, after: (performance.now() - myLastStepAt) / 1000 };
+        try { localStorage.setItem(MY_TIMES, JSON.stringify(myAllTimes().concat(myEntry).slice(-60))); } catch (myErr) {}
+        myShowEstimate();
+    };
+    const myEstimateStep = () => {
+        const myReal = myAtLength(myPoints(myTimes(), 'step'), myReadSettings().seconds);
+        if (myReal) return myReal;
+        const myPer = mySecPerCost || myProbePer;
+        return myPer ? myCostOf(myReadSettings()) * myPer : 0;
+    };
+    // True when a finished song on this GPU already ran steps about this long, so the time-out warning adds nothing.
+    const myStepProven = (myEst) => myTimes().some((myT) => myT.step >= myEst * 0.8);
+    const myNoteSpeed = () => {
+        if (myRunSteps.length < 2) return;
+        const myRest = myRunSteps.slice(1);
+        mySecPerCost = (myRest.reduce((myA, myB) => myA + myB, 0) / myRest.length) / myCostOf(myReadSettings());
+    };
+    const myLogRunStart = (myText) => {
+        myLog(myText + ' | pipeline #' + myEpoch + ' | memory mode ' + myEl('myMode').value + ' | hidden GPU features: ' + (myBlocked().join(', ') || 'none'));
+        const myEst = myEstimateStep();
+        if (myEst && !myStepProven(myEst)) myLog('Rough estimate for one step with these settings: ' + myEst.toFixed(1) + ' s (an estimate from an earlier measurement, not a promise; the Windows limit is about 2 s)', myEst > 1.5 ? 'my-bad' : '');
+        myCrumb('running');
+        myStartBeat();
+    };
+    const myEndRun = (mySeconds) => {
+        myCrumb('done');
+        myNoteSpeed();
+        myEl('myGenStatus').textContent = 'Done in ' + mySeconds + ' seconds.';
+        mySetPill('online', 'Model ready');
+        myLog('Run finished. GPU memory: ' + myMemText() + '. Step times (s): ' + myRunSteps.map((myV) => myV.toFixed(2)).join(', '), 'my-good');
+    };
+
+    const myGpuHealth = async () => {
+        if (!navigator.gpu || !myRawRequest) return false;
+        let myDevice = null;
+        try {
+            const myAdapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+            if (!myAdapter) return false;
+            myDevice = await myRawRequest.call(myAdapter, {});
+            const myBuf = myDevice.createBuffer({ size: 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+            const myRead = myDevice.createBuffer({ size: 16, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+            const myCode = '@group(0) @binding(0) var<storage, read_write> d: array<u32>; @compute @workgroup_size(4) fn main(@builtin(global_invocation_id) i: vec3<u32>) { d[i.x] = i.x + 7u; }';
+            const myPipeline = myDevice.createComputePipeline({ layout: 'auto', compute: { module: myDevice.createShaderModule({ code: myCode }), entryPoint: 'main' } });
+            const myBind = myDevice.createBindGroup({ layout: myPipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: myBuf } }] });
+            const myEnc = myDevice.createCommandEncoder();
+            const myPass = myEnc.beginComputePass();
+            myPass.setPipeline(myPipeline); myPass.setBindGroup(0, myBind); myPass.dispatchWorkgroups(1); myPass.end();
+            myEnc.copyBufferToBuffer(myBuf, 0, myRead, 0, 16);
+            myDevice.queue.submit([myEnc.finish()]);
+            await myRead.mapAsync(GPUMapMode.READ);
+            const myOk = new Uint32Array(myRead.getMappedRange())[3] === 10;
+            myRead.unmap();
+            return myOk;
+        } catch (myErr) {
+            myLog('GPU health check failed: ' + myErr.message, 'my-bad');
+            return false;
+        } finally {
+            try { if (myDevice) myDevice.destroy(); } catch (myErr2) {}
+        }
+    };
+    const myEscalate = async () => {
+        myHangCount++;
+        let myChange = '';
+        if (myAdapterFeatures.includes(MY_MATRIX) && !myEl('myHideMatrix').checked) { myEl('myHideMatrix').checked = true; myChange = 'hiding the experimental subgroup-matrix feature (the library then uses its generic kernels)'; }
+        else if (myAdapterFeatures.includes('subgroups') && !myEl('myHideSubgroups').checked) { myEl('myHideSubgroups').checked = true; myChange = 'hiding the subgroups features'; }
+        if (!myChange) { myShrinkJob(); return; }
+        window.mySave();
+        myLog('Hang number ' + myHangCount + ': one change for the next try, so its effect can be seen: ' + myChange + '. The job size is unchanged this time.', 'my-bad');
+    };
+
+    const myTierRun = async (myTier, myFull) => {
+        myBeginRun();
+        myLog('Test job: ' + myDescribe(myTier) + ', 2 steps' + (myFull ? '' : ', no decoding'));
+        myCrumb('running');
+        myStartBeat();
+        try { await myPipe(myTestOptions(myTier, myFull)); } finally { myStopBeat(); }
+        const myOk = myRunSteps.length > 1 ? myRunSteps[myRunSteps.length - 1] : (myRunSteps[0] || 0);
+        myCrumb('done');
+        return myOk;
+    };
+    const myWarmUp = async () => {
+        if (!myEl('myWarm').checked) return;
+        myAbort = new AbortController();
+        myEl('myLoadStatus').textContent = 'Running a tiny warm-up job: it tests every stage with minimal GPU work...';
+        myLog('Warm-up job: smallest test size. This first call compiles the GPU programs, and in Low memory and Middle it also uploads each part.');
+        const myTime = await myTierRun(MY_TIERS[0], true);
+        myLog('Warm-up finished. GPU memory: ' + myMemText() + '. Last step ' + myTime.toFixed(2) + ' s', 'my-good');
+    };
+    window.myFindSafe = async () => {
+        if (!myPipe || myBusy) return;
+        myBusy = true; myAbort = new AbortController(); mySetButtons();
+        let myBest = null; let myBestSecs = 0; let myPer = 0; let myWhy = '';
+        try {
+            for (let myI = 0; myI < MY_TIERS.length; myI++) {
+                const myTier = MY_TIERS[myI];
+                if (myPer && myCostOf(myTier) * myPer > 1.2) { myWhy = myDescribe(myTier) + ' is predicted at ' + (myCostOf(myTier) * myPer).toFixed(1) + ' s per step, over the 1.2 s test limit, so it was not run'; break; }
+                myEl('myDiagStatus').textContent = 'Testing ' + myDescribe(myTier) + ' (' + (myI + 1) + ' of ' + MY_TIERS.length + ')...';
+                const mySecs = await myTierRun(myTier, false);
+                myPer = mySecs / myCostOf(myTier);
+                myLog('Test ' + (myI + 1) + ' (' + myDescribe(myTier) + '): ' + mySecs.toFixed(2) + ' s per step', mySecs > 0.8 ? 'my-bad' : 'my-good');
+                if (mySecs > 0.8) { myWhy = myDescribe(myTier) + ' took ' + mySecs.toFixed(2) + ' s per step, over the 0.8 s safety margin'; break; }
+                myBest = myTier; myBestSecs = mySecs;
+            }
+            if (!myWhy) myWhy = 'every test size passed, so the largest size in this test is the limit of the test, not of the GPU';
+            if (myPer) mySecPerCost = myPer;
+            if (myBest) {
+                myApplySettings(myBest);
+                try {
+                    const myAll = JSON.parse(localStorage.getItem(MY_SAFE) || '{}');
+                    myAll[myAdapterLabel || 'unknown'] = { settings: myBest, step: myBestSecs, hidden: myBlocked(), at: new Date().toISOString() };
+                    localStorage.setItem(MY_SAFE, JSON.stringify(myAll));
+                } catch (myErr) {}
+                myEl('myDiagStatus').textContent = 'Safe ' + MY_UNIT + ' found: ' + myDescribe(myBest) + ' (' + myBestSecs.toFixed(2) + ' s per step). It is now in the form. Stopped because ' + myWhy + '.';
+                myLog('Safe ' + MY_UNIT + ': ' + myDescribe(myBest) + '. Stopped because ' + myWhy, 'my-good');
+            } else {
+                myEl('myDiagStatus').textContent = 'Even the smallest test needs more than 0.8 s per step on this GPU. Job size alone cannot fix it here.';
+                myLog('No test size passed. ' + myWhy, 'my-bad');
+            }
+        } catch (myErr) {
+            if (myAbort && myAbort.signal.aborted) { myEl('myDiagStatus').textContent = 'Stopped.'; }
+            else {
+                console.error(myErr);
+                myLog('Test failed: ' + myErr.message, 'my-bad');
+                const myK = await myDescribeError(myErr);
+                if (myK.lost) {
+                    await myDropModel();
+                    if (!myBest) myLog('The smallest test size failed too. That is evidence that job size is NOT the main cause; the cause is more likely a GPU program/driver problem or memory pressure. See the options in the diagnostics panel.', 'my-bad');
+                    myCrumb('lost', myErr.message);
+                    mySetPill('offline', 'GPU lost');
+                    myEl('myDiagStatus').textContent = 'The GPU was lost during a test. The model was unloaded. Click Load model and try again.';
+                }
+                if (myK.hung) await myEscalate();
+            }
+        }
+        myGenerating = false; myBusy = false; myAbort = null; mySetButtons();
+    };
+    window.myApplyKnownSafe = () => {
+        try {
+            const myAll = JSON.parse(localStorage.getItem(MY_SAFE) || '{}');
+            const myRec = myAll[myAdapterLabel || 'unknown'];
+            if (!myRec) { myEl('myDiagStatus').textContent = 'No safe ' + MY_UNIT + ' is saved for this GPU yet. Load the model and use Find safe.'; return; }
+            myApplySettings(myRec.settings);
+            myEl('myDiagStatus').textContent = 'Applied the ' + MY_UNIT + ' saved for this GPU: ' + myDescribe(myRec.settings) + ' (' + myRec.step.toFixed(2) + ' s per step, measured ' + myRec.at + ').';
+        } catch (myErr) { myEl('myDiagStatus').textContent = 'Could not read the saved value.'; }
+    };
+
+    window.myGpuReport = async () => {
+        if (!navigator.gpu) { myLog('No WebGPU in this browser', 'my-bad'); return; }
+        const myChrome = (navigator.userAgent.match(/(Chrome|Edg)\/[\d.]+/) || ['unknown'])[0];
+        myLog('GPU report. Browser ' + myChrome + ', logical CPUs ' + (navigator.hardwareConcurrency || '?') + (navigator.deviceMemory ? ', RAM reported ' + navigator.deviceMemory + ' GB (capped at 8)' : ''));
+        for (const myPref of ['high-performance', 'low-power']) {
+            try {
+                const myAdapter = await navigator.gpu.requestAdapter({ powerPreference: myPref });
+                if (!myAdapter) { myLog(myPref + ' adapter: none'); continue; }
+                const myI = myAdapter.info || {};
+                myLog(myPref + ' adapter: ' + ([myI.vendor, myI.architecture, myI.device, myI.description].filter(Boolean).join(' ') || 'no description') + (myAdapter.isFallbackAdapter ? ' (SOFTWARE fallback, very slow)' : ''));
+                if (myPref !== 'high-performance') continue;
+                const myFeatures = Array.from(myAdapter.features);
+                myLog('Features (the library asks for shader-f16, subgroups, subgroup-size-control and ' + MY_MATRIX + ' when present): ' + myFeatures.join(', '));
+                if (myFeatures.includes(MY_MATRIX)) myLog('The experimental subgroup-matrix feature is available, which normally means chrome://flags/#enable-unsafe-webgpu is on. The library then uses experimental kernels. Test with the hide option if the GPU hangs.', 'my-bad');
+                const myL = myAdapter.limits;
+                myLog('Limits: maxBufferSize ' + (myL.maxBufferSize / 1e9).toFixed(2) + ' GB, maxStorageBufferBindingSize ' + (myL.maxStorageBufferBindingSize / 1e9).toFixed(2) + ' GB, maxComputeInvocationsPerWorkgroup ' + myL.maxComputeInvocationsPerWorkgroup + ', maxComputeWorkgroupStorageSize ' + myL.maxComputeWorkgroupStorageSize + ', maxComputeWorkgroupsPerDimension ' + myL.maxComputeWorkgroupsPerDimension);
+            } catch (myErr) { myLog(myPref + ' adapter check failed: ' + myErr.message, 'my-bad'); }
+        }
+        myLog('WebGPU cannot report free GPU memory. The "GPU memory" lines in this log count only the buffers the library itself created.');
+    };
+    window.myGpuSpeedTest = async () => {
+        if (!navigator.gpu || !myRawRequest || myBusy) return;
+        myBusy = true; mySetButtons();
+        let myDevice = null; let myLostText = '';
+        try {
+            const myAdapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+            myDevice = await myRawRequest.call(myAdapter, {});
+            myDevice.lost.then((myI) => { if (myI.reason !== 'destroyed') myLostText = myI.message; });
+            const myCount = 1 << 20;
+            const myBuf = myDevice.createBuffer({ size: myCount * 4, usage: GPUBufferUsage.STORAGE });
+            const myUni = myDevice.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+            const myCode = '@group(0) @binding(0) var<storage, read_write> d: array<f32>; @group(0) @binding(1) var<uniform> p: vec4<u32>; @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) g: vec3<u32>) { var a = f32(g.x) * 0.001; var b = 1.0001; for (var i = 0u; i < p.x; i = i + 1u) { a = fma(a, b, 0.5); b = fma(b, 0.9999, 0.0001); } d[g.x] = a + b; }';
+            const myPipeline = myDevice.createComputePipeline({ layout: 'auto', compute: { module: myDevice.createShaderModule({ code: myCode }), entryPoint: 'main' } });
+            const myBind = myDevice.createBindGroup({ layout: myPipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: myBuf } }, { binding: 1, resource: { buffer: myUni } }] });
+            let myIters = 200; let myMs = 0;
+            for (let myI = 0; myI < 20; myI++) {
+                myDevice.queue.writeBuffer(myUni, 0, new Uint32Array([myIters, 0, 0, 0]));
+                const myEnc = myDevice.createCommandEncoder();
+                const myPass = myEnc.beginComputePass();
+                myPass.setPipeline(myPipeline); myPass.setBindGroup(0, myBind); myPass.dispatchWorkgroups(myCount / 64); myPass.end();
+                const myStart = performance.now();
+                myDevice.queue.submit([myEnc.finish()]);
+                await myDevice.queue.onSubmittedWorkDone();
+                myMs = performance.now() - myStart;
+                if (myMs >= 250) break;
+                myIters *= 2;
+            }
+            const myGflops = (myCount * myIters * 4) / (myMs / 1000) / 1e9;
+            myProbePer = 1 / (myGflops * 1e9 * 1.5);
+            const myEst = myEstimateStep();
+            myLog('GPU speed test: about ' + myGflops.toFixed(0) + ' GFLOPS in a simple float32 loop (one job of ' + myMs.toFixed(0) + ' ms). The step estimate from this test is a rough guess, scaled from real songs on one card (Tesla M40). It improves after your first song.' + (myEst ? ' Rough estimate for one step with the current settings: ' + myEst.toFixed(1) + ' s.' : ''), 'my-good');
+            myEl('myDiagStatus').textContent = 'Speed test: about ' + myGflops.toFixed(0) + ' GFLOPS.' + (myEst ? ' Estimated step with current settings: ' + myEst.toFixed(1) + ' s (rough).' : '');
+            myShowEstimate();
+            if (myLostText) myLog('The device was lost during the speed test: ' + myLostText, 'my-bad');
+        } catch (myErr) {
+            myLog('Speed test failed: ' + myErr.message + (myLostText ? ' | device lost: ' + myLostText : ''), 'my-bad');
+        } finally {
+            try { if (myDevice) myDevice.destroy(); } catch (myErr2) {}
+        }
+        myBusy = false; mySetButtons();
+    };
+
+    window.mySafeSettings = () => {
+        myEl('myMode').value = 'offload'; myEl('myNoHttpCache').checked = true;
+        myEl('myDuration').value = 30; myEl('myRetries').value = 2;
+        if (myAdapterFeatures.includes(MY_MATRIX)) myEl('myHideMatrix').checked = true;
+        window.mySave();
+        myEl('myGenStatus').textContent = 'Safe settings applied.' + (myPipe ? ' Unload and reload the model so the memory mode takes effect.' : '');
+    };
+    const myShowGpu = async () => {
+        if (!navigator.gpu) return;
+        try {
+            const myAdapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+            if (!myAdapter) { myEl('myGpuInfo').textContent = 'GPU: no adapter returned'; return; }
+            const myI = myAdapter.info || {};
+            myAdapterFeatures = Array.from(myAdapter.features);
+            myAdapterLabel = [myI.vendor, myI.architecture, myI.description].filter(Boolean).join(' ') || 'unknown';
+            const myText = myAdapterLabel + ', max buffer ' + (myAdapter.limits.maxBufferSize / 1e9).toFixed(1) + ' GB' + (navigator.deviceMemory ? ', RAM reported ' + navigator.deviceMemory + ' GB (browsers cap this at 8)' : '');
+            myEl('myGpuInfo').textContent = 'GPU: ' + myText;
+            myShowEstimate();
+            myLog('GPU: ' + myText + (myAdapterFeatures.includes(MY_MATRIX) ? ' | experimental subgroup-matrix feature is available' : ''));
+        } catch (myErr) { myLog('GPU info failed: ' + myErr.message, 'my-bad'); }
+    };
+    if (window.GPUAdapter) {
+        GPUAdapter.prototype.requestDevice = async function (...myArgs) {
+            const myBlockList = myBlocked();
+            const myAsked = (myArgs[0] && myArgs[0].requiredFeatures) ? Array.from(myArgs[0].requiredFeatures) : [];
+            const myHidden = myAsked.filter((myF) => myBlockList.includes(myF));
+            if (myHidden.length) myArgs[0] = Object.assign({}, myArgs[0], { requiredFeatures: myAsked.filter((myF) => !myBlockList.includes(myF)) });
+            const myDev = await myRawRequest.apply(this, myArgs);
+            const myMine = myEpoch;
+            if (myAsked.length) myLog('GPU device created for pipeline #' + myMine + '. Features: ' + (Array.from(myDev.features).join(', ') || 'none') + (myHidden.length ? ' | hidden by the page options: ' + myHidden.join(', ') : ''));
+            myDev.lost.then((myInfo) => myOnLost(myInfo, myMine));
+            myDev.addEventListener('uncapturederror', (myE) => { myRunErrors++; myLog('WebGPU error: ' + (myE.error && myE.error.constructor ? myE.error.constructor.name : '') + ' ' + String(myE.error && myE.error.message).slice(0, 300), 'my-bad'); });
+            return myDev;
+        };
+    }
+
+    let myStoreItems = [];
+    const myMbText = (myN) => (myN / 1e6).toFixed(0) + ' MB';
+    window.myRefreshStorage = async () => {
+        myStoreItems = [];
+        try {
+            for (const myName of await caches.keys()) {
+                const myCache = await caches.open(myName);
+                const myReqs = await myCache.keys();
+                let mySize = 0;
+                for (const myReq of myReqs) { const myRes = await myCache.match(myReq); const myLen = myRes && myRes.headers.get('content-length'); if (myLen) mySize += Number(myLen); }
+                myStoreItems.push({ kind: 'cache', name: myName, info: myReqs.length + ' files, about ' + myMbText(mySize) });
+            }
+        } catch (myErr) { myLog('Cache listing failed: ' + myErr.message, 'my-bad'); }
+        try {
+            if (indexedDB.databases) for (const myDb of await indexedDB.databases()) myStoreItems.push({ kind: 'indexeddb', name: myDb.name, info: myDb.name === MY_SONG_DB ? 'your saved songs (deleting this removes them all)' : 'IndexedDB database' });
+        } catch (myErr) {}
+        try {
+            const myDir = await navigator.storage.getDirectory();
+            for await (const [myName, myHandle] of myDir.entries()) {
+                const myInfo = myHandle.kind === 'file' ? 'file, ' + myMbText((await myHandle.getFile()).size) : 'folder';
+                myStoreItems.push({ kind: 'opfs', name: myName, info: 'private file storage, ' + myInfo });
+            }
+        } catch (myErr) {}
+        let myRows = '';
+        myStoreItems.forEach((myItem, myI) => {
+            myRows += '<tr><td>' + myItem.kind + '</td><td>' + myEsc(myItem.name) + '</td><td>' + myEsc(myItem.info) + '</td><td><button class="my-btn my-btn-danger my-btn-sm" onclick="myDeleteStore(' + myI + ')">Delete</button></td></tr>';
+        });
+        myEl('myStoreBody').innerHTML = myRows || '<tr><td colspan="4">Nothing stored by this page.</td></tr>';
+        myShowStorage();
+    };
+    window.myDeleteStore = async (myI) => {
+        const myItem = myStoreItems[myI];
+        if (myBusy || myPipe) { alert('Unload the model and wait for any job to finish first.'); return; }
+        if (!confirm('Delete ' + myItem.kind + ' "' + myItem.name + '"? The model will download again next time.')) return;
+        try {
+            if (myItem.kind === 'cache') await caches.delete(myItem.name);
+            if (myItem.kind === 'indexeddb') await new Promise((myOk, myNo) => { const myReq = indexedDB.deleteDatabase(myItem.name); myReq.onsuccess = myOk; myReq.onblocked = myOk; myReq.onerror = myNo; });
+            if (myItem.kind === 'opfs') await (await navigator.storage.getDirectory()).removeEntry(myItem.name, { recursive: true });
+            myLog('Deleted ' + myItem.kind + ' ' + myItem.name, 'my-good');
+        } catch (myErr) { myLog('Delete failed: ' + myErr.message, 'my-bad'); }
+        myRefreshStorage();
+    };
+    window.myPersist = async () => {
+        const myOk = navigator.storage && navigator.storage.persist ? await navigator.storage.persist() : false;
+        myLog(myOk ? 'Browser agreed to keep this page storage.' : 'Browser did not grant persistent storage.', myOk ? 'my-good' : 'my-bad');
+    };
+
+    window.myCancelLoad = () => {
+        if (!myLoadAbort) return;
+        myLoadAbort.abort();
+        myLog('Download cancelled by the user', 'my-bad');
+    };
+    window.myCheckComputer = async () => {
+        if (!navigator.gpu) { myEl('myLoadStatus').textContent = 'No WebGPU in this browser. Try a recent Chrome or Edge.'; return; }
+        try {
+            myEl('myLoadStatus').textContent = 'Checking this computer (nothing is downloaded)...';
+            if (!myLib) myLib = await import(MY_LIB_URL);
+            const myCheck = await myLib.DiffusionPipeline.checkAvailability(MY_MODEL_ID);
+            myEl('myLoadStatus').textContent = myCheck.ok ? 'This computer can try the model. Check the storage line below for free space.' : 'Not supported: ' + myCheck.reason;
+            myLog('Check my computer: ' + (myCheck.ok ? 'ok' : myCheck.reason), myCheck.ok ? 'my-good' : 'my-bad');
+        } catch (myErr) { myEl('myLoadStatus').textContent = 'Check failed: ' + myErr.message; }
+    };
+
+    const myCheckSpace = async () => {
+        if (!navigator.storage || !navigator.storage.estimate) return;
+        const myE = await navigator.storage.estimate();
+        const myFree = myE.quota - myE.usage;
+        const myCap = 10 * 1024 ** 3;
+        if (myFree >= myCap * 0.99 && myFree <= myCap * 1.01) {
+            myLog('Browser storage: Chrome reports ' + (myFree / 1e9).toFixed(1) + ' GB free. It never reports more than about 10.7 GB, so the real free space can be larger. Continuing.');
+            return;
+        }
+        if (myFree < MY_NEED_BYTES && myE.usage < MY_NEED_BYTES * 0.8) {
+            const myOk = confirm('The model cache needs about ' + (MY_NEED_BYTES / 1e9).toFixed(0) + ' GB in the browser, but only ' + (myFree / 1e9).toFixed(1) + ' GB is free. Delete old data in the Browser storage panel first. Continue anyway?');
+            if (!myOk) throw new Error('Cancelled: not enough browser storage');
+        }
+    };
+
+    const myWaitForGpu = async () => {
+        for (let myI = 1; myI <= 10; myI++) {
+            try {
+                const myAdapter = await navigator.gpu.requestAdapter();
+                const myDevice = await myAdapter.requestDevice();
+                myDevice.destroy();
+                myLog('The GPU is available again', 'my-good');
+                await new Promise((myR) => setTimeout(myR, 2000));
+                return true;
+            } catch (myErr) {
+                myEl('myGenStatus').textContent = 'Waiting for the GPU to recover (' + myI + ' of 10)...';
+                await new Promise((myR) => setTimeout(myR, 3000));
+            }
+        }
+        return false;
+    };
+    const myShrinkJob = () => {
+        const myNext = Math.max(5, Math.floor((Number(myEl('myDuration').value) || 30) / 2));
+        myEl('myDuration').value = myNext;
+        window.mySave();
+        myLog('GPU hang: the next try makes a ' + myNext + ' second song', 'my-bad');
+    };
+    const mySetPill = (myState, myText) => { myEl('myDot').className = 'my-dot ' + myState; myEl('myPillText').textContent = myText; };
+    const mySetButtons = () => {
+        myEl('myLoadBtn').disabled = myBusy || !!myPipe;
+        myEl('myUnloadBtn').disabled = myBusy || !myPipe;
+        myEl('myGenBtn').disabled = myBusy || !myPipe;
+        myEl('myFindBtn').disabled = myBusy || !myPipe;
+        myEl('myStopBtn').disabled = !myBusy;
+        myEl('myCancelBtn').disabled = !myBusy;
+    };
+
+    window.mySave = () => {
+        const myData = {};
+        MY_FIELDS.forEach((myId) => { myData[myId] = myEl(myId).value; });
+        myData.myMode = myEl('myMode').value;
+        myData.myNoHttpCache = myEl('myNoHttpCache').checked;
+        myData.myWarm = myEl('myWarm').checked;
+        myData.myHideMatrix = myEl('myHideMatrix').checked;
+        myData.myHideSubgroups = myEl('myHideSubgroups').checked;
+        myData.myHideF16 = myEl('myHideF16').checked;
+        myData.myKeepSongs = myEl('myKeepSongs').checked;
+        myData.myTrim = myEl('myTrim').checked;
+        myData.myTakes = myEl('myTakes').value; myData.myPause = myEl('myPause').value;
+        try { localStorage.setItem(MY_KEY, JSON.stringify(myData)); } catch (myErr) {}
+        myShowEstimate();
+    };
+
+    const myRestore = () => {
+        let mySaved = {};
+        try { mySaved = JSON.parse(localStorage.getItem(MY_KEY) || '{}'); } catch (myErr) {}
+        MY_FIELDS.forEach((myId) => { myEl(myId).value = mySaved[myId] !== undefined ? mySaved[myId] : MY_DEFAULTS[myId]; });
+        myEl('myMode').value = ['offload', 'keep', 'gpu'].includes(mySaved.myMode) ? mySaved.myMode : 'offload';
+        myEl('myNoHttpCache').checked = mySaved.myNoHttpCache !== undefined ? mySaved.myNoHttpCache : true;
+        myEl('myWarm').checked = mySaved.myWarm !== undefined ? mySaved.myWarm : true;
+        myEl('myHideMatrix').checked = !!mySaved.myHideMatrix;
+        myEl('myHideSubgroups').checked = !!mySaved.myHideSubgroups;
+        myEl('myHideF16').checked = !!mySaved.myHideF16;
+        myEl('myKeepSongs').checked = !!mySaved.myKeepSongs;
+        myEl('myTrim').checked = mySaved.myTrim !== undefined ? mySaved.myTrim : true;
+        myEl('myTakes').value = mySaved.myTakes || '1'; myEl('myPause').value = mySaved.myPause || '30';
+    };
+
+    const myFillKeys = () => {
+        const myNotes = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+        let myHtml = '<option value="">Auto</option>';
+        myNotes.forEach((myN) => { myHtml += '<option>' + myN + ' major</option><option>' + myN + ' minor</option>'; });
+        myEl('myKey').innerHTML = myHtml;
+    };
+
+    window.myRandomSeed = () => { myEl('mySeed').value = Math.floor(Math.random() * 1000000); window.mySave(); };
+
+    const myOnLoadProgress = (myInfo) => {
+        if (myInfo) myUpdateParts(myInfo);
+        if (!myInfo || myInfo.loaded === undefined || !myInfo.total) return;
+        myLoadParts[myInfo.component] = { loaded: myInfo.loaded, total: myInfo.total };
+        let myLoaded = 0, myTotal = 0;
+        Object.values(myLoadParts).forEach((myP) => { myLoaded += myP.loaded; myTotal += myP.total; });
+        myEl('myLoadBar').style.width = (100 * myLoaded / myTotal).toFixed(1) + '%';
+        myEl('myLoadStatus').textContent = 'Downloading ' + (myLoaded / 1e9).toFixed(2) + ' of about ' + (myTotal / 1e9).toFixed(2) + ' GB so far (' + myInfo.component + ')' + (myInfo.fromCache ? ' from cache' : '');
+    };
+
+    const myCreatePipe = async () => {
+        myEpoch++;
+        myLoadParts = {}; myParts = {}; myMem = { live: 0, peak: 0, where: '' }; mySecPerCost = 0;
+        myEl('myLoadStatus').textContent = 'Loading the Diffusers.js library...';
+        if (!myLib) myLib = await import(MY_LIB_URL);
+        const myCheck = await myLib.DiffusionPipeline.checkAvailability(MY_MODEL_ID);
+        if (!myCheck.ok) throw new Error(myCheck.reason);
+        myEl('myLoadStatus').textContent = 'Loading the model...';
+        myLoadAbort = new AbortController();
+        const myMode = myEl('myMode').value;
+        const myLoadOptions = { progress_callback: myOnLoadProgress, signal: myLoadAbort.signal };
+        await myCheckSpace();
+        if (myMode !== 'gpu') myLoadOptions.device_map = 'cpu';
+        myPipe = await myLib.AceStepPipeline.from_pretrained(MY_MODEL_ID, myLoadOptions);
+        myPipeValid = true;
+        if (myMode === 'keep') myPipe._exclude_from_cpu_offload = ['transformer'];
+        if (myMode !== 'gpu') myPipe.enable_model_cpu_offload();
+        const myModeText = {
+            offload: 'device_map "cpu" with offload: files are prepared in browser storage, each part is uploaded for its stage and then released',
+            keep: 'device_map "cpu" with offload, except the transformer, which stays on the GPU after its first use',
+            gpu: 'default placement: every part is on the GPU after loading and stays there'
+        };
+        myLog('Pipeline #' + myEpoch + ' created with Diffusers.js 0.0.1-preview.2. Memory mode "' + myMode + '": ' + myModeText[myMode] + '.');
+    };
+    const myDropModel = async () => {
+        try { if (myPipe) await myPipe.dispose(); } catch (myErr) {}
+        myPipe = null;
+    };
+
+    window.myLoadModel = async () => {
+        if (myPipe || myBusy) return;
+        myBusy = true; mySetButtons();
+        myLog('Loading model ' + MY_MODEL_ID);
+        try {
+            mySetPill('checking', 'Loading...');
+            await myCreatePipe();
+            myEl('myLoadBar').style.width = '100%';
+            try {
+                await myWarmUp();
+            } catch (myErr) {
+                if (myAbort && myAbort.signal.aborted) { myLog('Warm-up stopped by the user'); }
+                else {
+                    myStopBeat();
+                    myLog('Warm-up failed: ' + myErr.message + '. Even the smallest job did not complete.', 'my-bad');
+                    const myK = await myDescribeError(myErr);
+                    if (myK.lost) await myDropModel();
+                    if (myK.hung) await myEscalate();
+                    throw myErr;
+                }
+            }
+            myGenerating = false;
+            myEl('myLoadStatus').textContent = 'Model ready.';
+            myEl('myGenStatus').textContent = 'Ready. Click Generate song.';
+            mySetPill('online', 'Model ready');
+        } catch (myErr) {
+            myGenerating = false;
+            await myDropModel();
+            mySetPill('offline', 'Error');
+            console.error(myErr);
+            myLog('Load error: ' + myErr.message + (myErr.cause ? ' | cause: ' + (myErr.cause.message || myErr.cause) : ''), 'my-bad');
+            const myCancelled = myLoadAbort && myLoadAbort.signal.aborted;
+            myEl('myLoadStatus').textContent = myCancelled ? 'Download cancelled. Click Load model to continue; finished parts stay cached.' : 'Error: ' + myErr.message + ' (the model was unloaded; see the log)';
+        }
+        myBusy = false; mySetButtons();
+    };
+
+    window.myUnloadModel = async () => {
+        if (!myPipe || myBusy) return;
+        await myDropModel();
+        myEl('myLoadBar').style.width = '0%';
+        myEl('myLoadStatus').textContent = 'Not loaded. GPU memory freed.';
+        myEl('myGenStatus').textContent = 'Load the model first.';
+        mySetPill('', 'Model not loaded');
+        mySetButtons();
+    };
+
+    window.myStop = () => { if (myAbort) myAbort.abort(); if (mySongRun && !myPipe && myLoadAbort) myLoadAbort.abort(); };
+
+    const myIsRecoverable = (myMsg) => /device|DXGI|ERR_CACHE|Failed to fetch|network|NetworkError|load failed|stalled|TimeoutError|delivered nothing/i.test(myMsg);
+
+    const myPeakOf = (mySamples) => { let myPeak = 0; for (let myI = 0; myI < mySamples.length; myI++) { const myV = Math.abs(mySamples[myI]); if (myV > myPeak) myPeak = myV; } return myPeak; };
+    const myRunOnce = async () => {
+        mySetPill('checking', 'Generating...');
+        myBeginRun();
+        const mySeed = mySeedNow;
+        const myOptions = {
+            prompt: mySongForm.myPrompt,
+            lyrics: mySongForm.myLyrics,
+            audio_duration: Number(mySongForm.myDuration) || 30,
+            vocal_language: mySongForm.myLang,
+            generator: new myLib.Generator().manual_seed(mySeed),
+            signal: myAbort.signal,
+            progress_callback: myProgress
+        };
+        if (mySongForm.myBpm) myOptions.bpm = Number(mySongForm.myBpm);
+        if (mySongForm.myKey) myOptions.keyscale = mySongForm.myKey;
+        if (mySongForm.myTimeSig) myOptions.timesignature = mySongForm.myTimeSig;
+        myRunIsSong = true;
+        const mySettings = { ...mySongForm, mySeed: String(mySeed) };
+        myLogRunStart('Generate started: ' + mySongForm.myDuration + ' s, seed ' + mySeed);
+        let myAudios;
+        try { myAudios = (await myPipe(myOptions)).audios; } finally { myStopBeat(); }
+        const mySeconds = ((performance.now() - myT0) / 1000).toFixed(1);
+        const myPeak = myPeakOf(myAudios[0].audio);
+        if (!(myPeak > 0.001)) throw new Error('The song came out silent' + (myRunErrors ? ' after ' + myRunErrors + ' WebGPU error(s), often because the GPU ran out of memory. Close other GPU pages, or unload the model and try the Low memory mode' : ''));
+        if (myRunErrors) myLog(myRunErrors + ' WebGPU error(s) happened during this song, so it may be damaged. Its time is not used for estimates.', 'my-bad');
+        else mySaveTimes();
+        myEndRun(mySeconds);
+        await myAddSong(myAudios[0].toBlob(), mySeconds, mySettings);
+    };
+
+    const myRunTakes = async () => {
+        if (!myPipe || myBusy) return;
+        const myEst = myEstimateStep();
+        if (myEst > 1.8 && !myStepProven(myEst) && !confirm('Rough estimate: one step takes about ' + myEst.toFixed(1) + ' s with these settings. Windows stops the GPU after about 2 s for one piece of work, so it may hang. Continue anyway? (Cancel, then try "Find safe ' + MY_UNIT + '".)')) return;
+        myBusy = true; myAbort = new AbortController(); mySetButtons();
+        mySongRun = true;
+        mySongForm = mySongFields();
+        const myMax = Number(myEl('myRetries').value) || 0;
+        const myClamp = (myId, myLow, myHigh) => Math.min(myHigh, Math.max(myLow, Math.round(Number(myEl(myId).value)) || 0));
+        const myTakes = myClamp('myTakes', 1, 4), myPause = myClamp('myPause', 0, 600), myFirstSeed = Number(myEl('mySeed').value) || 0;
+        let myFinished = 0;
+        for (let myTake = 1; myTake <= myTakes; myTake++) {
+            mySeedNow = myFirstSeed + myTake - 1;
+            let myOk = false;
+            if (myTakes > 1) myEl('myTakeStatus').textContent = 'Take ' + myTake + ' of ' + myTakes + ', seed ' + mySeedNow;
+            else myEl('myTakeStatus').textContent = '';
+            for (let myTry = 0; myTry <= myMax; myTry++) {
+                if (myAbort.signal.aborted) { myEl('myGenStatus').textContent = 'Stopped.'; mySetPill(myPipe ? 'online' : '', myPipe ? 'Model ready' : 'Model not loaded'); break; }
+                try {
+                    if (!myPipe) {
+                        myLog('Reloading the model from the cache as a new pipeline');
+                        mySetPill('checking', 'Reloading...');
+                        await myCreatePipe();
+                    }
+                    await myRunOnce();
+                    myOk = true; myFinished++;
+                    myHangCount = 0;
+                    break;
+                } catch (myErr) {
+                    myStopBeat();
+                    if (myLoadAbort && myLoadAbort.signal.aborted) { await myDropModel(); myEl('myGenStatus').textContent = 'Download cancelled and model unloaded. Click Load model to continue.'; mySetPill('', 'Model not loaded'); break; }
+                    if (myAbort.signal.aborted) { myEl('myGenStatus').textContent = 'Stopped.'; mySetPill(myPipe ? 'online' : '', myPipe ? 'Model ready' : 'Model not loaded'); break; }
+                    console.error(myErr);
+                    myGenerating = false;
+                    myLog('Attempt ' + (myTry + 1) + ' failed: ' + myErr.message + (myErr.cause ? ' | cause: ' + (myErr.cause.message || myErr.cause) : ''), 'my-bad');
+                    const myK = await myDescribeError(myErr);
+                    myCrumb(myK.lost ? 'lost' : 'failed', myErr.message);
+                    if (myK.lost) await myDropModel();
+                    if (myK.hung) { await myEscalate(); mySongForm.myDuration = myEl('myDuration').value; }
+                    if (myTry === myMax || !myIsRecoverable(myErr.message + (myK.lost ? ' device' : ''))) {
+                        myEl('myGenStatus').textContent = (myK.lost ? 'The GPU device was lost, so the model was unloaded and the old pipeline is never reused. See ROOT CAUSE in the log. Click Load model, then Generate. ' : 'Error: ' + myErr.message + ' (see the log below)') + (/quota|storage/i.test(myErr.message) ? ' Browser storage may be full: use the storage panel to delete data.' : '');
+                        mySetPill('offline', myK.lost ? 'GPU lost' : 'Error');
+                        break;
+                    }
+                    if (myK.lost && !(await myWaitForGpu())) {
+                        myEl('myGenStatus').textContent = 'The GPU did not recover. Close all Chrome windows, open the page again and try a smaller size.';
+                        mySetPill('offline', 'GPU lost');
+                        break;
+                    }
+                    myEl('myGenStatus').textContent = 'Attempt ' + (myTry + 1) + ' failed. Retrying (' + (myTry + 2) + ' of ' + (myMax + 1) + ')...';
+                    await myNap(1500);
+                }
+            }
+            if (!myOk || myAbort.signal.aborted || myTake === myTakes) break;
+            myGenerating = false;
+            const myUntil = Date.now() + myPause * 1000;
+            while (Date.now() < myUntil && !myAbort.signal.aborted) {
+                myEl('myTakeStatus').textContent = 'Take ' + myTake + ' of ' + myTakes + ' is done. Next take in ' + Math.ceil((myUntil - Date.now()) / 1000) + ' s';
+                await myNap(250);
+            }
+            if (myAbort.signal.aborted) break;
+        }
+        if (myTakes > 1) {
+            myEl('myTakeStatus').textContent = myFinished + ' of ' + myTakes + ' takes finished.';
+            if (myAbort.signal.aborted) { myEl('myGenStatus').textContent = 'Stopped.'; mySetPill(myPipe ? 'online' : '', myPipe ? 'Model ready' : 'Model not loaded'); }
+        }
+        myGenerating = false;
+        myBusy = false; mySongRun = false; myAbort = null; mySetButtons(); myShowStorage();
+    };
+    window.myGenerate = async () => {
+        try { await myRunTakes(); }
+        catch (myErr) {
+            console.error(myErr);
+            myLog('Stopped by an unexpected error: ' + myErr.message, 'my-bad');
+            myEl('myGenStatus').textContent = 'Error: ' + myErr.message;
+            myGenerating = false; myBusy = false; mySongRun = false; myAbort = null; mySetButtons();
+        }
+    };
+
+    // Reads the library's 32-bit float WAV back into samples.
+    const myReadWav = async (myBlob) => {
+        const myBuf = await myBlob.arrayBuffer(), myView = new DataView(myBuf);
+        const myTag = (myAt) => String.fromCharCode(...new Uint8Array(myBuf, myAt, 4));
+        let myAt = 12, myFmt = null;
+        while (myAt + 8 <= myBuf.byteLength) {
+            const mySize = myView.getUint32(myAt + 4, true);
+            if (myTag(myAt) === 'fmt ') myFmt = { channels: myView.getUint16(myAt + 10, true), rate: myView.getUint32(myAt + 12, true), bits: myView.getUint16(myAt + 22, true) };
+            if (myTag(myAt) === 'data') {
+                if (!myFmt || myFmt.bits !== 32) throw new Error('unexpected WAV format');
+                return { ...myFmt, samples: new Float32Array(myBuf.slice(myAt + 8, myAt + 8 + mySize)) };
+            }
+            myAt += 8 + mySize + (mySize % 2);
+        }
+        throw new Error('no audio in the WAV');
+    };
+    // Cuts near silence before the first note and leaves a 0.1 s lead-in. Returns the same blob if there is nothing to cut.
+    const MY_QUIET = 0.003;
+    const myTrimStart = async (myBlob) => {
+        const myWav = await myReadWav(myBlob), myCh = myWav.channels;
+        let myPos = 0;
+        while (myPos < myWav.samples.length && !(Math.abs(myWav.samples[myPos]) > MY_QUIET)) myPos++;
+        const myCut = Math.max(0, Math.floor(myPos / myCh) - Math.round(myWav.rate * 0.1));
+        const myKeep = myWav.samples.subarray(myCut * myCh);
+        if (myCut < myWav.rate * 0.05 || myKeep.length < myWav.rate * myCh) return { blob: myBlob, seconds: 0 };
+        const myHead = new DataView(new ArrayBuffer(44)), myText = (myAt, myS) => { for (let myI = 0; myI < 4; myI++) myHead.setUint8(myAt + myI, myS.charCodeAt(myI)); };
+        myText(0, 'RIFF'); myHead.setUint32(4, 36 + myKeep.byteLength, true); myText(8, 'WAVE'); myText(12, 'fmt ');
+        myHead.setUint32(16, 16, true); myHead.setUint16(20, 3, true); myHead.setUint16(22, myCh, true); myHead.setUint32(24, myWav.rate, true);
+        myHead.setUint32(28, myWav.rate * myCh * 4, true); myHead.setUint16(32, myCh * 4, true); myHead.setUint16(34, 32, true);
+        myText(36, 'data'); myHead.setUint32(40, myKeep.byteLength, true);
+        return { blob: new Blob([myHead, myKeep], { type: myBlob.type || 'audio/wav' }), seconds: myCut / myWav.rate };
+    };
+    const myMakeMp3 = async (myBlob, myOnProgress) => {
+        const { Mp3Encoder } = await import(MY_MP3_URL);
+        const myWav = await myReadWav(myBlob);
+        const myStereo = myWav.channels === 2;
+        const myEnc = new Mp3Encoder(myStereo ? 2 : 1, myWav.rate, 192);
+        const myFrames = Math.floor(myWav.samples.length / myWav.channels), myChunk = 1152 * 40, myParts = [];
+        const myInt = (myV) => Math.round(Math.max(-1, Math.min(1, myV)) * 32767);
+        for (let myStart = 0; myStart < myFrames; myStart += myChunk) {
+            const myLen = Math.min(myChunk, myFrames - myStart), myLeft = new Int16Array(myLen), myRight = new Int16Array(myLen);
+            for (let myI = 0; myI < myLen; myI++) {
+                const myPos = (myStart + myI) * myWav.channels;
+                myLeft[myI] = myInt(myWav.samples[myPos]);
+                if (myStereo) myRight[myI] = myInt(myWav.samples[myPos + 1]);
+            }
+            const myOut = myStereo ? myEnc.encodeBuffer(myLeft, myRight) : myEnc.encodeBuffer(myLeft);
+            if (myOut.length) myParts.push(new Uint8Array(myOut));
+            myOnProgress((myStart + myLen) / myFrames);
+            await (window.scheduler && scheduler.yield ? scheduler.yield() : myNap(0));
+        }
+        const myEnd = myEnc.flush();
+        if (myEnd.length) myParts.push(new Uint8Array(myEnd));
+        return new Blob(myParts, { type: 'audio/mpeg' });
+    };
+
+    // Song plus a picture or video, as an MP4 (H.264 and AAC), made in this browser with WebCodecs.
+    const MY_VIDEO_MAX = 1920, MY_VIDEO_PIXELS = 1920 * 1080;
+    const myLoadVideoLib = async () => {
+        if (typeof VideoEncoder === 'undefined') throw new Error('This browser cannot make videos. Try a recent Chrome or Edge, on https or localhost.');
+        const myMb = await import('mediabunny');
+        if (!(await myMb.canEncodeAudio('aac'))) { const { registerAacEncoder } = await import('@mediabunny/aac-encoder'); registerAacEncoder(); }
+        return myMb;
+    };
+    const myVideoSize = (myW, myH) => {
+        const myK = Math.min(1, MY_VIDEO_MAX / Math.max(myW, myH), Math.sqrt(MY_VIDEO_PIXELS / (myW * myH)));
+        const myEven = (myV) => Math.max(2, Math.round(myV * myK / 2) * 2);
+        return { width: myEven(myW), height: myEven(myH) };
+    };
+    const myOpenPicked = async (myMb, myPicked) => {
+        if (!/^video\//.test(myPicked.type)) {
+            try {
+                const myBitmap = await createImageBitmap(myPicked);
+                const mySize = myVideoSize(myBitmap.width, myBitmap.height);
+                return {
+                    ...mySize, fps: 10, still: true,
+                    draw: async (myCtx) => { myCtx.fillStyle = '#000'; myCtx.fillRect(0, 0, mySize.width, mySize.height); myCtx.drawImage(myBitmap, 0, 0, mySize.width, mySize.height); },
+                    close: () => myBitmap.close()
+                };
+            } catch (myErr) {
+                if (/^image\//.test(myPicked.type)) throw new Error('This browser cannot open that picture. Try a JPG or PNG.');
+            }
+        }
+        const myInput = new myMb.Input({ source: new myMb.BlobSource(myPicked), formats: myMb.ALL_FORMATS });
+        try {
+            const myTrack = await myInput.getPrimaryVideoTrack();
+            if (!myTrack || !(await myTrack.canDecode())) throw new Error('no video track');
+            const mySize = myVideoSize(await myTrack.getDisplayWidth(), await myTrack.getDisplayHeight());
+            const myFirst = await myTrack.getFirstTimestamp(), myEnd = await myTrack.computeDuration(), myLoop = myEnd - myFirst;
+            if (!(myLoop > 0)) throw new Error('no video frames');
+            const myRate = (await myTrack.computePacketStats(100)).averagePacketRate;
+            const myFps = Math.min(30, Math.max(10, Math.round(myRate) || 30));
+            const mySink = new myMb.CanvasSink(myTrack, { width: mySize.width, height: mySize.height, fit: 'fill', poolSize: 2 });
+            function* myTimes() { for (let myI = 0; ; myI++) yield myFirst + ((myI / myFps) % myLoop); }
+            const myFrames = mySink.canvasesAtTimestamps(myTimes());
+            return {
+                ...mySize, fps: myFps,
+                draw: async (myCtx) => { const myNext = await myFrames.next(); if (myNext.value) myCtx.drawImage(myNext.value.canvas, 0, 0); },
+                close: async () => { try { await myFrames.return(); } finally { myInput.dispose(); } }
+            };
+        } catch (myErr) {
+            myInput.dispose();
+            throw new Error('This browser cannot open that file. Try a JPG, PNG, MP4 or WebM.');
+        }
+    };
+    const myMakeVideo = async (mySongBlob, myPicked, myOnProgress, mySignal) => {
+        const myStopIf = () => { if (mySignal.aborted) throw new DOMException('Cancelled', 'AbortError'); };
+        const myMb = await myLoadVideoLib();
+        myStopIf();
+        const myPic = await myOpenPicked(myMb, myPicked);
+        let myOut = null;
+        try {
+            const mySound = await new OfflineAudioContext(2, 1, 48000).decodeAudioData(await mySongBlob.arrayBuffer());
+            myStopIf();
+            if (!(await myMb.canEncodeVideo('avc', { width: myPic.width, height: myPic.height }))) throw new Error('This browser cannot make H.264 video.');
+            const myCanvas = document.createElement('canvas');
+            myCanvas.width = myPic.width; myCanvas.height = myPic.height;
+            const myCtx = myCanvas.getContext('2d', { alpha: false });
+            myOut = new myMb.Output({ format: new myMb.Mp4OutputFormat({ fastStart: 'in-memory' }), target: new myMb.BufferTarget() });
+            const myVideoSrc = new myMb.CanvasSource(myCanvas, { codec: 'avc', bitrate: myPic.still ? myMb.QUALITY_MEDIUM : myMb.QUALITY_HIGH, keyFrameInterval: myPic.still ? 10 : 2 });
+            const myAudioSrc = new myMb.AudioBufferSource({ codec: 'aac', bitrate: 192000 });
+            myOut.addVideoTrack(myVideoSrc, { frameRate: myPic.fps });
+            myOut.addAudioTrack(myAudioSrc);
+            await myOut.start();
+            const myCount = Math.ceil(mySound.duration * myPic.fps - 1e-6);
+            let mySent = 0;
+            const mySendSound = async (myUntil) => {
+                while (mySent < mySound.length && mySent / mySound.sampleRate <= myUntil) {
+                    const myLen = Math.min(mySound.sampleRate, mySound.length - mySent);
+                    const myPiece = new AudioBuffer({ numberOfChannels: mySound.numberOfChannels, length: myLen, sampleRate: mySound.sampleRate });
+                    for (let myC = 0; myC < mySound.numberOfChannels; myC++) myPiece.copyToChannel(mySound.getChannelData(myC).subarray(mySent, mySent + myLen), myC);
+                    await myAudioSrc.add(myPiece);
+                    mySent += myLen;
+                }
+            };
+            for (let myI = 0; myI < myCount; myI++) {
+                myStopIf();
+                const myAt = myI / myPic.fps;
+                await mySendSound(myAt);
+                await myPic.draw(myCtx);
+                await myVideoSrc.add(myAt, Math.min(1 / myPic.fps, mySound.duration - myAt));
+                if (myI % 10 === 0) { myOnProgress(myI / myCount); await (window.scheduler && scheduler.yield ? scheduler.yield() : myNap(0)); }
+            }
+            await mySendSound(Infinity);
+            myStopIf();
+            await myOut.finalize();
+            myStopIf();
+            return new Blob([myOut.target.buffer], { type: 'video/mp4' });
+        } catch (myErr) {
+            if (myOut && !['finalized', 'canceled'].includes(myOut.state)) { try { await myOut.cancel(); } catch (myErr2) {} }
+            throw myErr;
+        } finally {
+            await myPic.close();
+        }
+    };
+
+    // Songs that are neither saved in this browser nor downloaded yet. The page asks before it closes while there are any.
+    const myUnsaved = new Set();
+    // Saved songs: the MP3 and its settings, in this browser's IndexedDB. Nothing is uploaded.
+    const mySongStore = (myMode, myRun) => new Promise((myOk, myNo) => {
+        const myOpen = indexedDB.open(MY_SONG_DB, 1);
+        myOpen.onupgradeneeded = () => myOpen.result.createObjectStore('songs', { keyPath: 'id', autoIncrement: true });
+        myOpen.onerror = () => myNo(myOpen.error);
+        myOpen.onsuccess = () => {
+            const myDb = myOpen.result, myTx = myDb.transaction('songs', myMode), myReq = myRun(myTx.objectStore('songs'));
+            myTx.oncomplete = () => { myDb.close(); myOk(myReq.result); };
+            myTx.onerror = myTx.onabort = () => { myDb.close(); myNo(myTx.error || myReq.error); };
+        };
+    });
+    const mySongFields = () => { const myOut = {}; MY_FIELDS.forEach((myId) => { myOut[myId] = myEl(myId).value; }); return myOut; };
+    const myButton = (myText, myStyle, myRun) => { const myB = document.createElement('button'); myB.type = 'button'; myB.className = 'my-btn my-btn-sm ' + myStyle; myB.textContent = myText; myB.addEventListener('click', myRun); return myB; };
+    const mySaveLink = (myText, myUrl, myName) => { const myA = document.createElement('a'); myA.className = 'my-btn my-btn-green my-btn-sm'; myA.href = myUrl; myA.download = myName; myA.textContent = myText; return myA; };
+    const mySongCard = (mySong) => {
+        let mySource = null, myVideoAbort = null, myGone = false;
+        const myCard = document.createElement('div'), mySet = mySong.settings, myTitle = document.createElement('div');
+        myCard.className = 'my-song';
+        myTitle.className = 'my-song-title';
+        myTitle.textContent = new Date(mySong.at).toLocaleString() + ' · ' + mySet.myDuration + ' s, seed ' + mySet.mySeed + ', made in ' + mySong.madeIn + ' s · ' + mySet.myPrompt;
+        const myPlayer = document.createElement('audio');
+        myPlayer.controls = true;
+        const myRow = document.createElement('div'), myNote = document.createElement('span');
+        myRow.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px;';
+        myNote.className = 'my-note'; myNote.style.margin = '0';
+        const myWords = document.createElement('details'), mySum = document.createElement('summary'), myPre = document.createElement('pre');
+        mySum.textContent = 'Lyrics and settings';
+        myPre.style.cssText = 'white-space:pre-wrap;font:inherit;font-size:0.75rem;';
+        myPre.textContent = [mySet.myBpm && mySet.myBpm + ' BPM', mySet.myKey, mySet.myTimeSig && 'time signature ' + mySet.myTimeSig, 'language ' + mySet.myLang].filter(Boolean).join(', ') + '\n\n' + (mySet.myLyrics || '(no lyrics)');
+        myWords.append(mySum, myPre);
+        const myFileName = (myExt) => 'song-' + new Date(mySong.at).toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-') + '-seed-' + mySet.mySeed + '.' + myExt;
+        const myVideo = document.createElement('details'), myVideoSum = document.createElement('summary');
+        myVideoSum.textContent = 'Make a video';
+        const myVideoTip = document.createElement('div');
+        myVideoTip.className = 'my-note';
+        myVideoTip.textContent = 'Pick a picture or a video. A short video repeats until the song ends. Its own sound is not used. Nothing is uploaded.';
+        const myVideoRow = document.createElement('div');
+        myVideoRow.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px;';
+        const myPick = document.createElement('input');
+        myPick.type = 'file'; myPick.accept = 'image/*,video/*'; myPick.setAttribute('aria-label', 'Picture or video');
+        const myMake = myButton('Make MP4', 'my-btn-green', async () => {
+            if (!myPick.files.length) { myVideoNote.textContent = 'Pick a picture or a video first.'; return; }
+            if (!mySource) return;
+            const myPicked = myPick.files[0];
+            const myCtl = new AbortController(); myVideoAbort = myCtl;
+            myMake.disabled = true; myPick.disabled = true; myCancel.hidden = false;
+            myVideoBar.style.width = '0%'; myVideoNote.textContent = 'Getting ready...';
+            myCard.querySelectorAll('a.my-video-link').forEach((myA) => { URL.revokeObjectURL(myA.href); myA.remove(); });
+            try {
+                const myMp4 = await myMakeVideo(mySource, myPicked, (myP) => { myVideoBar.style.width = Math.round(myP * 100) + '%'; myVideoNote.textContent = 'Making the video: ' + Math.round(myP * 100) + '%'; }, myCtl.signal);
+                if (myGone) return;
+                const myLink = mySaveLink('Download MP4', URL.createObjectURL(myMp4), myFileName('mp4'));
+                myLink.classList.add('my-video-link');
+                myVideoRow.append(myLink);
+                myVideoBar.style.width = '100%';
+                myVideoNote.textContent = 'Done: ' + (myMp4.size / 1e6).toFixed(1) + ' MB MP4.';
+            } catch (myErr) {
+                if (myCtl.signal.aborted) { myVideoBar.style.width = '0%'; myVideoNote.textContent = 'Cancelled.'; }
+                else { myVideoBar.style.width = '0%'; myVideoNote.textContent = myErr.message; myLog('Video failed: ' + myErr.message, 'my-bad'); }
+            } finally {
+                myVideoAbort = null; myMake.disabled = false; myPick.disabled = false; myCancel.hidden = true;
+            }
+        });
+        const myCancel = myButton('Cancel', 'my-btn-danger', () => { if (myVideoAbort) myVideoAbort.abort(); });
+        myCancel.hidden = true;
+        const myVideoBarWrap = document.createElement('div');
+        myVideoBarWrap.className = 'my-bar-wrap';
+        const myVideoBar = document.createElement('div');
+        myVideoBar.className = 'my-bar';
+        myVideoBarWrap.append(myVideoBar);
+        const myVideoNote = document.createElement('div');
+        myVideoNote.className = 'my-status'; myVideoNote.setAttribute('role', 'status');
+        myVideo.append(myVideoSum, myVideoTip, myVideoRow, myVideoBarWrap, myVideoNote);
+        myVideoRow.append(myPick, myMake, myCancel);
+        const myReuse = myButton('Use these settings', '', () => {
+            MY_FIELDS.forEach((myId) => { if (mySet[myId] !== undefined) myEl(myId).value = mySet[myId]; });
+            window.mySave();
+            myNote.textContent = 'Settings copied to the form above.';
+        });
+        let myAsked = false;
+        const myDelete = myButton('Delete', '', async () => {
+            if (!myAsked) { myAsked = true; myDelete.textContent = 'Really delete?'; setTimeout(() => { myAsked = false; myDelete.textContent = 'Delete'; }, 4000); return; }
+            try { if (mySong.id !== undefined) await mySongStore('readwrite', (myS) => myS.delete(mySong.id)); } catch (myErr) { myNote.textContent = 'Could not delete: ' + myErr.message; return; }
+            myGone = true;
+            myUnsaved.delete(mySong);
+            if (myVideoAbort) myVideoAbort.abort();
+            myCard.querySelectorAll('a[href^="blob:"]').forEach((myA) => URL.revokeObjectURL(myA.href));
+            myCard.remove(); mySongsEmpty();
+        });
+        myRow.append(myReuse, myDelete, myNote);
+        myCard.append(myTitle, myPlayer, myRow, myWords, myVideo);
+        myCard.addEventListener('click', (myE) => { if (myE.target.closest('a[download]')) myUnsaved.delete(mySong); });
+        const mySetFile = (myBlob) => {
+            if (!mySource || myBlob.type !== 'audio/mpeg') mySource = myBlob;
+            const myUrl = URL.createObjectURL(myBlob), myExt = myBlob.type === 'audio/mpeg' ? 'mp3' : 'wav';
+            const myTime = myPlayer.currentTime, myOn = !myPlayer.paused;
+            if (!myPlayer.src) myPlayer.src = myUrl;
+            else if (!myOn && !myTime) myPlayer.src = myUrl;
+            myRow.prepend(mySaveLink('Download ' + myExt.toUpperCase(), myUrl, myFileName(myExt)));
+        };
+        return { card: myCard, note: myNote, setFile: mySetFile, gone: () => myGone };
+    };
+    const mySongsEmpty = () => {
+        const myBox = myEl('mySongs');
+        if (!myBox.querySelector('.my-song')) myBox.innerHTML = '<div class="my-note">No songs yet.</div>';
+    };
+    const myShowSong = (mySong) => {
+        const myBox = myEl('mySongs'), myUi = mySongCard(mySong);
+        if (!myBox.querySelector('.my-song')) myBox.innerHTML = '';
+        myBox.prepend(myUi.card);
+        return myUi;
+    };
+    const myAddSong = async (myWav, mySeconds, mySettings) => {
+        if (myEl('myTrim').checked) {
+            try {
+                const myCut = await myTrimStart(myWav);
+                myWav = myCut.blob;
+                myLog(myCut.seconds ? 'Trimmed ' + myCut.seconds.toFixed(2) + ' s of silence from the start' : 'No silence to trim at the start');
+            } catch (myErr) { myLog('Could not trim the start: ' + myErr.message, 'my-bad'); }
+        }
+        const mySong = { at: Date.now(), madeIn: mySeconds, settings: mySettings };
+        myUnsaved.add(mySong);
+        const myUi = myShowSong(mySong);
+        myUi.setFile(myWav);
+        let myFile = myWav;
+        try {
+            myFile = await myMakeMp3(myWav, (myP) => { myUi.note.textContent = 'Making MP3: ' + Math.round(myP * 100) + '%'; });
+            if (myUi.gone()) return;
+            myUi.setFile(myFile);
+        } catch (myErr) { myLog('MP3 failed: ' + myErr.message + '. The WAV is still here to download.', 'my-bad'); }
+        if (!myEl('myKeepSongs').checked) { myUi.note.textContent = 'Not saved in this browser. Download it before closing the page.'; return; }
+        const mySize = (myFile.size / 1e6).toFixed(1) + ' MB ' + (myFile === myWav ? 'WAV' : 'MP3');
+        try {
+            mySong.id = await mySongStore('readwrite', (myS) => myS.add({ ...mySong, file: myFile }));
+            myUnsaved.delete(mySong);
+            myUi.note.textContent = 'Saved in this browser (' + mySize + ').';
+            myLog('Song saved in this browser: ' + mySize + ' (the WAV is ' + (myWav.size / 1e6).toFixed(1) + ' MB)', 'my-good');
+        } catch (myErr) {
+            myUi.note.textContent = 'Not saved in this browser: ' + myErr.message + '. Download it before closing the page.';
+            myLog('Song not saved: ' + myErr.message, 'my-bad');
+        }
+    };
+    const myShowSavedSongs = async () => {
+        try {
+            const mySongs = await mySongStore('readonly', (myS) => myS.getAll());
+            mySongs.forEach((mySong) => { const { file, ...myRest } = mySong; myShowSong(myRest).setFile(file); });
+        } catch (myErr) { myLog('Saved songs could not be read: ' + myErr.message, 'my-bad'); }
+    };
+
+    window.addEventListener('beforeunload', (myE) => { if (mySongRun || myUnsaved.size) { myE.preventDefault(); myE.returnValue = true; } });
+
+    const myInit = () => {
+        myFillKeys();
+        myRestore();
+        myEl('myModelName').textContent = MY_MODEL_ID;
+        myShowGpu();
+        myShowStorage();
+        myShowCrumb();
+        myShowSavedSongs();
+        mySetButtons();
+        if (!navigator.gpu) {
+            mySetPill('offline', 'No WebGPU');
+            myEl('myLoadStatus').textContent = 'This browser has no WebGPU. Try a recent Chrome or Edge.';
+            myEl('myLoadBtn').disabled = true;
+        } else {
+            mySetPill('', 'Model not loaded');
+        }
+    };
+    myInit();
+</script>
+</body>
+</html>
